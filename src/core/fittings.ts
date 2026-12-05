@@ -331,11 +331,12 @@ const squareElbow: FittingDef = {
 
 const tapRound: FittingDef = {
   id: 'tapRound',
-  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck'), { key: 'offsetW', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetW' }, { key: 'offsetH', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetH' }],
+  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck'), count('baseEnabled', 1, 1, 0), count('flangeEnabled', 0, 1, 0), { key: 'offsetW', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetW' }, { key: 'offsetH', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetH' }],
   validate(p) {
-    return baseValidate(this.params, p) ?? (p.base + p.neck >= p.L ? 'err.tapLengths' : null);
+    return baseValidate(this.params, p) ?? ((p.baseEnabled ? p.base : 0) + p.neck >= p.L ? 'err.tapLengths' : null) ?? (p.D > Math.min(p.W, p.H) || Math.abs(p.offsetW) > (p.W - p.D) / 2 + 1e-7 || Math.abs(p.offsetH) > (p.H - p.D) / 2 + 1e-7 ? 'err.tapOffset' : null);
   },
-  build({ W, H, D, L, base = 0, neck: neckLength = 0, offsetW = 0, offsetH = 0 }): Model {
+  build({ W, H, D, L, base: requestedBase = 0, neck: neckLength = 0, offsetW = 0, offsetH = 0, baseEnabled = 1, flangeEnabled = 0 }): Model {
+    const base = baseEnabled ? requestedBase : 0;
     // L is the total length: rectangular foot, transition, and straight round collar.
     const r = D / 2;
     const { rect: baseLoop, circ, corners, quadrants } = rectRound(W / 2, H / 2, W, H, r);
@@ -357,7 +358,7 @@ const tapRound: FittingDef = {
       panels,
       dims,
       openings: [rect(0, W, 0, H, 0), end],
-      bare: [0, 1],
+      bare: flangeEnabled ? [1] : [0, 1],
     };
   },
 };

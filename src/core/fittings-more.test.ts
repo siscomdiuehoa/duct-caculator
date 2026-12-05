@@ -81,6 +81,25 @@ describe('sheet area by hand', () => {
     expect((d.a[0] + d.b[0]) / 2).toBeCloseTo(370, 6);
     expect(d.a[1]).toBeCloseTo(185, 6);
   });
+  it('limits offsets so the round collar stays inside the base', () => {
+    const f = getFitting('tapRound')!;
+    const p = defaults(f);
+    expect(f.validate({ ...p, offsetH: 67.5 })).toBeNull();
+    expect(f.validate({ ...p, offsetH: 67.6 })).toBe('err.tapOffset');
+    expect(f.validate({ ...p, D: 451 })).toBe('err.tapOffset');
+    expect(f.validate({ ...p, offsetW: -142.5 })).toBeNull();
+    expect(f.validate({ ...p, offsetW: -142.6 })).toBe('err.tapOffset');
+  });
+  it('toggles the base extension and rectangular flange independently', () => {
+    const normal = build('tapRound');
+    const noBase = build('tapRound', { baseEnabled: 0 });
+    const withFlange = build('tapRound', { flangeEnabled: 1 });
+    expect(noBase.panels.some(p => p.name === 'front')).toBe(false);
+    expect(area(noBase)).toBeLessThan(area(normal));
+    expect(flangeLength(normal)).toBe(0);
+    expect(flangeLength(withFlange)).toBeCloseTo(2 * (600 + 450));
+    expect(flanges(withFlange, 32)).toHaveLength(1);
+  });
   it('round tap includes straight rectangular base and round collar', () => {
     const m = build('tapRound');
     expect(area({ ...m, panels: m.panels.filter(p => ['front', 'right', 'back', 'left'].includes(p.name)) })).toBeCloseTo(2 * (600 + 450) * 50, 5);

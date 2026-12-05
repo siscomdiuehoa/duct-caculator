@@ -149,6 +149,7 @@ export function App() {
   const sqm = result.sheetArea;
   const kg = result.weight;
   const flange = current.design.flange;
+  const noFlange = design.fitting === 'plenum' || (design.fitting === 'tapRound' && design.params.flangeEnabled !== 1);
 
   const setParam = (key: string, v: number) => setDesign((d) => ({
     ...d,
@@ -306,8 +307,12 @@ export function App() {
                   {t(problem)}
                 </p>
               )}
+              {design.fitting === 'tapRound' && <div className="tap-options">
+                <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
+                <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
+              </div>}
               <div className="grid">
-                {fitting.params.map((p) => (
+                {fitting.params.filter((p) => design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
                     label={t(p.label ?? `p.${p.key}`)}
@@ -315,8 +320,8 @@ export function App() {
                     factor={p.kind ? 1 : factor}
                     step={p.kind ? p.step : STEP[unit]}
                     suffix={p.kind === 'angle' ? '°' : p.kind === 'count' ? '' : unit}
-                    min={p.min}
-                    max={p.max}
+                    min={design.fitting === 'tapRound' && p.key === 'offsetW' ? -Math.max(0, (design.params.W - design.params.D) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? -Math.max(0, (design.params.H - design.params.D) / 2) : p.min}
+                    max={design.fitting === 'tapRound' && p.key === 'offsetW' ? Math.max(0, (design.params.W - design.params.D) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? Math.max(0, (design.params.H - design.params.D) / 2) : p.max}
                     errText={t('err.number')}
                     onChange={(v) => setParam(p.key, v)}
                   />
@@ -335,14 +340,14 @@ export function App() {
               </label>
               <label className="extras-check">
                 <input type="checkbox" checked={design.includeExtras ?? false} onChange={(e) => setDesign((d) => ({ ...d, includeExtras: e.target.checked }))} />
-                <span>{t(design.fitting === 'plenum' ? 'extras.includeSeams' : 'extras.include')}</span>
+                <span>{t(noFlange ? 'extras.includeSeams' : 'extras.include')}</span>
               </label>
               {design.includeExtras && <>
                 <div className="grid">
                   <Field label={t('extras.seamWidth')} value={design.seamAllowanceMm ?? 0} factor={1} step={1} suffix="mm" min={0} max={1000} errText={t('err.number')} onChange={(v) => setDesign((d) => ({ ...d, seamAllowanceMm: v }))} />
                   <Field label={t('extras.seamLength')} value={design.seamLengthM ?? 0} factor={1} step={0.1} suffix="m" min={0} max={100000} errText={t('err.number')} onChange={(v) => setDesign((d) => ({ ...d, seamLengthM: v }))} />
                 </div>
-                <p className="muted">{t(design.fitting === 'plenum' ? 'extras.seamsNote' : 'extras.note')}</p>
+                <p className="muted">{t(noFlange ? 'extras.seamsNote' : 'extras.note')}</p>
               </>}
               <dl className="result">
                 <div>
@@ -367,7 +372,7 @@ export function App() {
                   </div>
                 )}
               </dl>
-              <p className="muted">{t(design.fitting === 'plenum' ? (design.includeExtras ? 'extras.seamsResult' : 'extras.noFlange') : (design.includeExtras ? 'extras.resultNote' : 'note'))}</p>
+              <p className="muted">{t(noFlange ? (design.includeExtras ? 'extras.seamsResult' : 'extras.noFlange') : (design.includeExtras ? 'extras.resultNote' : 'note'))}</p>
 
               <h2>{t('export')}</h2>
               <div className="exports">
@@ -406,7 +411,7 @@ export function App() {
                   errText={t('err.number')}
                   onChange={(v) => setDesign((d) => ({ ...d, density: v }))}
                 />
-                {design.fitting !== 'tapRound' && design.fitting !== 'plenum' && <Field
+                {design.fitting !== 'plenum' && (design.fitting !== 'tapRound' || design.params.flangeEnabled === 1) && <Field
                   label={t('flange')}
                   value={design.flange}
                   factor={1}
@@ -419,7 +424,7 @@ export function App() {
                 />}
               </div>
               <p className="muted">{automaticThickness !== null ? t('thickness.auto') : t('thickness.manual')}</p>
-              {design.fitting !== 'tapRound' && design.fitting !== 'plenum' && <p className="muted">{t('flange.note')}</p>}
+              {design.fitting !== 'plenum' && (design.fitting !== 'tapRound' || design.params.flangeEnabled === 1) && <p className="muted">{t('flange.note')}</p>}
 
             </>
           )}
