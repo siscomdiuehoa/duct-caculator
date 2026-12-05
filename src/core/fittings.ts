@@ -613,27 +613,75 @@ const offsetS: FittingDef = {
 
 const squareElbow: FittingDef = {
   id: 'squareElbow',
-  params: [size('W', 500), size('H', 300), length('A', 100), length('B', 100)],
+  params: [
+    size('W', 500),
+    size('H', 300),
+    { key: 'angle', def: 90, min: 1, max: 179, step: 1, kind: 'angle' },
+    count('dir', 0, 1, 0),
+    length('A', 120),
+    length('B', 120),
+    count('vanes', 0, 24, 0),
+    { key: 'vaneThickness', def: 1, min: 0.1, max: 20, step: 0.1, label: 'p.vaneThickness' },
+    named(length('vaneSetbackA', 10), 'p.vaneSetbackA'),
+    named(length('vaneSetbackB', 10), 'p.vaneSetbackB'),
+  ],
   validate(p) {
-    return baseValidate(this.params, p);
+    const problem = baseValidate(this.params, p);
+    if (problem) return problem;
+    if (p.vanes > 0) {
+      if (p.vaneSetbackA > p.A || p.vaneSetbackB > p.B) return 'err.vaneSetback';
+      if (p.vanes * p.vaneThickness >= p.H) return 'err.vaneFit';
+    }
+    return null;
   },
-  build({ W, H, A, B }): Model {
-    // Same frame as the radius elbow, with a mitred corner instead of the bend.
-    const top = H + B;
+  build({ W, H, angle = 90, dir = 0, A = 120, B = 120, vanes = 0, vaneSetbackA = 10, vaneSetbackB = 10 }): Model {
+    // Inlet A faces -X at x = 0, z in [0, H]; W is depth along Y.
+    // dir = 0 turns down (-Z, matching DU_DuctLab default); dir = 1 turns up (+Z).
+    const theta = (angle * Math.PI) / 180;
+    const mitre = H * Math.tan(theta / 2);
+    const down = dir === 0;
+    const tB: P2 = [Math.cos(theta), down ? -Math.sin(theta) : Math.sin(theta)];
+    const nB: P2 = [Math.sin(theta), down ? Math.cos(theta) : -Math.cos(theta)];
+    const inner0: P2 = [0, down ? 0 : H];
+    const outer0: P2 = [0, down ? H : 0];
+    const innerM: P2 = [A, down ? 0 : H];
+    const outerM: P2 = [A + mitre, down ? H : 0];
+    const inner1: P2 = [innerM[0] + B * tB[0], innerM[1] + B * tB[1]];
+    const outer1: P2 = [inner1[0] + H * nB[0], inner1[1] + H * nB[1]];
+
     const ring = (outer: P2, inner: P2): Vec3[] => [xz(outer, 0), xz(inner, 0), xz(inner, W), xz(outer, W)];
-    const sections = [ring([0, 0], [0, H]), ring([A + H, 0], [A, H]), ring([A + H, top], [A, top])];
-    const panels = sweep(sections, ['front', 'inner', 'back', 'outer']).map((p, k) => ({
+    const sections = [ring(outer0, inner0), ring(outerM, innerM), ring(outer1, inner1)];
+    const panels: Panel[] = sweep(sections, ['front', 'inner', 'back', 'outer']).map((p, k) => ({
       ...p,
       // The mitre line is a crease on the inner and outer wraps, not on the flat cheeks.
       rungs: k % 2 === 1 ? [0, 1, 2] : [0, 2],
     }));
+
+    // Concentric circular-arc splitter vanes centred at the inner mitre corner.
+    for (let k = 1; k <= vanes; k++) {
+      const rk = (k * H) / (vanes + 1);
+      const path: P2[] = [];
+      if (A - vaneSetbackA > 1e-6) path.push([vaneSetbackA, down ? rk : H - rk]);
+      for (let i = 0; i <= ARC_STEPS; i++) {
+        const a = (theta * i) / ARC_STEPS;
+        path.push([A + rk * Math.sin(a), down ? rk * Math.cos(a) : H - rk * Math.cos(a)]);
+      }
+      if (B - vaneSetbackB > 1e-6) {
+        const end = path[path.length - 1];
+        path.push([end[0] + (B - vaneSetbackB) * tB[0], end[1] + (B - vaneSetbackB) * tB[1]]);
+      }
+      panels.push(wall(`vane-${k}`, dedupe(path), W));
+    }
+
+    const midB: P2 = [(inner1[0] + outer1[0]) / 2, (inner1[1] + outer1[1]) / 2];
     const dims: Dim[] = [
-      { a: [0, 0, H / 2], b: [0, W, H / 2], label: 'W A' },
+      { a: [0, 0, down ? H : 0], b: [0, W, down ? H : 0], label: 'W A' },
       { a: [0, 0, 0], b: [0, 0, H], label: 'H A' },
-      { a: [A, 0, top], b: [A + H, 0, top], label: 'H B' },
+      { a: xz(midB, 0), b: xz(midB, W), label: 'W B' },
+      { a: xz(inner1, 0), b: xz(outer1, 0), label: 'H B' },
     ];
-    if (A > 0) dims.push({ a: [0, 0, 0], b: [A, 0, 0], label: 'A' });
-    if (B > 0) dims.push({ a: [A + H, 0, H], b: [A + H, 0, top], label: 'B' });
+    if (A > 0) dims.push({ a: xz(inner0, 0), b: xz(innerM, 0), label: 'A' });
+    if (B > 0) dims.push({ a: xz(innerM, 0), b: xz(inner1, 0), label: 'B' });
     return { panels, dims, openings: [sections[0], sections[2]] };
   },
 };

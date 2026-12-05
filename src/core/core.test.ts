@@ -222,6 +222,11 @@ describe('json and csv', () => {
     expect(csv).toContain('"T2 (mm)",788.9785');
     expect(csv).toContain('"B2 (mm)",788.9785');
   });
+  it('opens a legacy square elbow at 90 degrees upwards with no vanes', () => {
+    const d = JSON.parse(toJson(newDesign('squareElbow')));
+    d.params = { W: 500, H: 300, A: 100, B: 100 };
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W: 500, H: 300, A: 100, B: 100, angle: 90, dir: 1, vanes: 0 });
+  });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
   });

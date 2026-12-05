@@ -16,12 +16,13 @@ interface Props {
   frameKey: string;
   preset: Preset;
   showDims: boolean;
+  hideShell?: boolean;
   dimText: (label: string, mm: number) => string;
   failText: string;
 }
 
 /** Lighter blue-gray sheet and flanges for the 3D preview; dimensions remain green. */
-const ACI = { body: 0x93a8bc, flange: 0xbdcddb, dim: 0x00ff00, edge: 0xdce8f2 };
+const ACI = { body: 0x93a8bc, flange: 0xbdcddb, dim: 0x00ff00, edge: 0xdce8f2, vane: 0xe89a3c, vaneEdge: 0xffc266 };
 
 const DIRS: Record<Preset, [number, number, number]> = {
   iso: [1, -1.25, 0.8],
@@ -52,7 +53,7 @@ function dimensions(model: Model, flange: number) {
   return model.dims.map((d, k) => ({ d, shape: dimShape(d.a, d.b, sides[k], offs[k], st) }));
 }
 
-export function Viewer3D({ model, flange, frameKey, preset, showDims, dimText, failText }: Props) {
+export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell = false, dimText, failText }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -141,30 +142,40 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, dimText, f
     gridMaterial.depthWrite = false;
     s.group.add(grid);
     const flat = (pts: number[][]) => new THREE.Float32BufferAttribute(pts.flat(), 3);
-    const solid = (panels: Panel[], color: number) => {
+    const solid = (panels: Panel[], color: number, edgeColor = ACI.edge, wireOnly = false) => {
       if (!panels.length) return;
-      const skin = new THREE.BufferGeometry();
-      skin.setAttribute('position', flat(triangles(panels).flat()));
-      skin.computeVertexNormals();
-      s.group.add(
-        new THREE.Mesh(
-          skin,
-          new THREE.MeshStandardMaterial({
-            color,
-            metalness: 0,
-            roughness: 0.7,
-            side: THREE.DoubleSide,
-            polygonOffset: true,
-            polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1,
-          }),
-        ),
-      );
+      if (!wireOnly) {
+        const skin = new THREE.BufferGeometry();
+        skin.setAttribute('position', flat(triangles(panels).flat()));
+        skin.computeVertexNormals();
+        s.group.add(
+          new THREE.Mesh(
+            skin,
+            new THREE.MeshStandardMaterial({
+              color,
+              metalness: 0,
+              roughness: 0.7,
+              side: THREE.DoubleSide,
+              polygonOffset: true,
+              polygonOffsetFactor: 1,
+              polygonOffsetUnits: 1,
+            }),
+          ),
+        );
+      }
       const wire = new THREE.BufferGeometry();
       wire.setAttribute('position', flat(edges(panels).flat()));
-      s.group.add(new THREE.LineSegments(wire, new THREE.LineBasicMaterial({ color: ACI.edge })));
+      s.group.add(
+        new THREE.LineSegments(
+          wire,
+          new THREE.LineBasicMaterial({ color: edgeColor, transparent: wireOnly, opacity: wireOnly ? 0.45 : 1 }),
+        ),
+      );
     };
-    solid(model.panels, ACI.body);
+    const vanePanels = model.panels.filter((p) => p.name.startsWith('vane-'));
+    const bodyPanels = vanePanels.length ? model.panels.filter((p) => !p.name.startsWith('vane-')) : model.panels;
+    solid(bodyPanels, ACI.body, ACI.edge, hideShell && vanePanels.length > 0);
+    solid(vanePanels, ACI.vane, ACI.vaneEdge);
     solid(flanges(model, flange), ACI.flange);
     if (showDims) {
       const shapes = dimensions(model, flange).map((x) => x.shape);
@@ -178,7 +189,7 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, dimText, f
       );
     }
     s.render();
-  }, [model, flange, showDims]);
+  }, [model, flange, showDims, hideShell]);
 
   // Frame the model when the fitting or the preset changes.
   useEffect(() => {

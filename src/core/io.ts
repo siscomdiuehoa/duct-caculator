@@ -56,8 +56,13 @@ export function totals(d: Design) {
   const seamArea = d.includeExtras ? d.seamAllowanceMm / 1000 * d.seamLengthM : 0;
   const rings = d.includeExtras ? flanges(model, d.flange) : [];
   const flangeArea = rings.length ? area({ ...model, panels: rings }) / 1e6 : 0;
-  const sheetArea = area(model) / 1e6 + seamArea + flangeArea;
-  return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: sheetArea * d.thickness / 1000 * d.density * qty, flangeLength: flangeM * qty };
+  const vanePanels = d.fitting === 'squareElbow' && d.params.vanes > 0 ? model.panels.filter((p) => p.name.startsWith('vane-')) : [];
+  const vaneArea = vanePanels.length ? area({ ...model, panels: vanePanels }) / 1e6 : 0;
+  const bodyArea = area(model) / 1e6 - vaneArea;
+  const sheetArea = bodyArea + vaneArea + seamArea + flangeArea;
+  const vaneThickness = d.params.vaneThickness ?? d.thickness;
+  const weight = ((bodyArea + seamArea + flangeArea) * d.thickness + vaneArea * vaneThickness) / 1000 * d.density;
+  return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: weight * qty, flangeLength: flangeM * qty };
 }
 
 export function toJson(d: Design): string {
@@ -76,7 +81,9 @@ export function fromJson(text: string): Design {
     let v = o.params[d.key];
     if (v === undefined) {
       if (f.id === 'elbow90' && d.key === 'angle') v = d.def;
-      else if (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) v = d.def;
+      else if (f.id === 'squareElbow' && ['angle', 'dir', 'vanes', 'vaneThickness', 'vaneSetbackA', 'vaneSetbackB'].includes(d.key)) {
+        v = d.key === 'dir' ? 1 : d.def;
+      } else if (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) v = d.def;
       else if (f.id === 'tapRound' && ['base', 'neck', 'offsetW', 'offsetH', 'baseEnabled', 'flangeEnabled', 'ribCount', 'ribHeight', 'ribWidth'].includes(d.key)) {
         v = ['base', 'neck', 'ribCount'].includes(d.key) ? 0 : d.def;
       } else if (f.id === 'offsetS') {

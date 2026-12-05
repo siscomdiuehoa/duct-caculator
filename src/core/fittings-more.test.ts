@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
 import { FITTINGS, defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim } from './fittings';
-import { fromJson, newDesign, toJson } from './io';
+import { fromJson, newDesign, toJson, totals } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
 
@@ -129,12 +129,27 @@ describe('sheet area by hand', () => {
     expect(solAngle.T2).toBeCloseTo(520, 4);
     expect(solAngle.Hc).toBeCloseTo(300, 4);
   });
-  it('square elbow: two L-shaped cheeks and the inner and outer wraps', () => {
-    // 500 deep, 300 in the bend plane, straights 100 and 100.
-    const cheek = 300 * (100 + 300 + 100);
-    const inner = 500 * (100 + 100);
-    const outer = 500 * (100 + 300 + 300 + 100);
-    expect(area(build('squareElbow'))).toBeCloseTo(2 * cheek + inner + outer, 6);
+  it('square elbow: two L-shaped cheeks, inner/outer wraps, angles, direction and turning vanes', () => {
+    // Default: 500 x 300, 90 deg, down (-Z), straights 120 and 120 -> centerline = 540.
+    const want90 = 2 * (500 + 300) * (120 + 120 + 300);
+    expect(area(build('squareElbow'))).toBeCloseTo(want90, 5);
+    expect(area(build('squareElbow', { dir: 1 }))).toBeCloseTo(want90, 5);
+    // 45 deg and 135 deg match DU_DuctLab centerline = A + B + H * tan(theta / 2).
+    for (const deg of [45, 135]) {
+      const cl = 120 + 120 + 300 * Math.tan((deg * Math.PI) / 360);
+      expect(area(build('squareElbow', { angle: deg }))).toBeCloseTo(2 * (500 + 300) * cl, 4);
+    }
+    // 2 and 3 curved splitter vanes match DU_DuctLab area (+0.4556 m2 / +0.6834 m2) and vane-thickness weight.
+    const m2 = build('squareElbow', { vanes: 2, vaneSetbackA: 10, vaneSetbackB: 10 });
+    const vaneArea2 = 2 * 500 * (110 + 110 + (300 / 2) * (Math.PI / 2));
+    close(area(m2), want90 + vaneArea2, 0.002);
+    const d0 = { ...newDesign('squareElbow'), thickness: 0.8, density: 7850 };
+    const d2 = { ...d0, params: { ...d0.params, vanes: 2, vaneThickness: 1 } };
+    const deltaW = totals(d2).weight - totals(d0).weight;
+    close(deltaW, (vaneArea2 / 1e6) * 0.001 * 7850, 0.002);
+    const f = getFitting('squareElbow')!;
+    expect(f.validate({ ...defaults(f), vanes: 2, vaneSetbackA: 130 })).toBe('err.vaneSetback');
+    expect(f.validate({ ...defaults(f), vanes: 20, vaneThickness: 20 })).toBe('err.vaneFit');
   });
   it('rectangular tap: two trapezoids, a square back and a sloped front', () => {
     const [W, H, E, L] = [300, 200, 100, 150];

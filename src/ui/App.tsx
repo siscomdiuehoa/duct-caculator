@@ -115,6 +115,7 @@ export function App() {
   const [frame, setFrame] = useState(0);
   const [showDims, setShowDims] = useState(true);
   const [showHardDims, setShowHardDims] = useState(false);
+  const [hideShell, setHideShell] = useState(false);
   const [notice, setNotice] = useState('');
   const [library, setLibrary] = useState<Saved[]>(() => {
     const v = load<unknown>('library', []);
@@ -174,11 +175,13 @@ export function App() {
   };
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
-    const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
+    const legacy = d.fitting === 'elbow90' || d.fitting === 'squareElbow' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
     const priorTap: Record<string, number> =
       d.fitting === 'tapRound'
         ? { base: 0, neck: 0, ribCount: 0 }
-        : d.fitting === 'offsetS'
+        : d.fitting === 'squareElbow'
+          ? { ...(d.params.dir === undefined ? { dir: 1 } : {}) }
+          : d.fitting === 'offsetS'
           ? {
               ...(d.params.W2 === undefined && typeof d.params.W === 'number' ? { W2: d.params.W } : {}),
               ...(d.params.H2 === undefined && typeof d.params.H === 'number' ? { H2: d.params.H } : {}),
@@ -267,6 +270,12 @@ export function App() {
                   <span>{t('z.showHardDims')}</span>
                 </label>
               )}
+              {design.fitting === 'squareElbow' && design.params.vanes > 0 && (
+                <label className="check">
+                  <input type="checkbox" aria-label={t('sq.hideShell')} checked={hideShell} onChange={(e) => setHideShell(e.target.checked)} />
+                  <span>{t('sq.hideShell')}</span>
+                </label>
+              )}
             </div>
           </div>
           <Viewer3D
@@ -275,6 +284,7 @@ export function App() {
             frameKey={`${current.design.fitting}:${frame}`}
             preset={preset}
             showDims={showDims}
+            hideShell={design.fitting === 'squareElbow' && hideShell}
             dimText={dimText}
             failText={t('err.webgl')}
           />
@@ -347,7 +357,7 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
-              {design.fitting !== 'offsetS' && <div className="grid">
+              {design.fitting !== 'offsetS' && design.fitting !== 'squareElbow' && <div className="grid">
                 {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
@@ -363,6 +373,59 @@ export function App() {
                   />
                 ))}
               </div>}
+              {design.fitting === 'squareElbow' && (() => {
+                const p = design.params;
+                const gap = p.vanes > 0 ? (p.H - p.vanes * p.vaneThickness) / (p.vanes + 1) : 0;
+                return <>
+                  <h3>{t('sq.section')}</h3>
+                  <div className="grid">
+                    <Field key="sq.W" label={t('p.W')} value={p.W} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W', v)} />
+                    <Field key="sq.H" label={t('p.H')} value={p.H} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H', v)} />
+                  </div>
+                  <h3>{t('sq.geometry')}</h3>
+                  <div className="grid">
+                    <Field key="sq.angle" label={t('p.angle')} value={p.angle} factor={1} step={1} suffix="°" min={1} max={179} errText={t('err.number')} onChange={(v) => setParam('angle', v)} />
+                    <label className="field"><span>{t('sq.dir')}</span><select style={{ width: '100%' }} value={p.dir} onChange={(e) => setParam('dir', Number(e.target.value))}>
+                      <option value={0}>{t('sq.dirDown')}</option>
+                      <option value={1}>{t('sq.dirUp')}</option>
+                    </select></label>
+                  </div>
+                  <h3>{t('sq.straights')}</h3>
+                  <div className="grid">
+                    <Field key="sq.A" label={t('p.A')} value={p.A} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('A', v)} />
+                    <Field key="sq.B" label={t('p.B')} value={p.B} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('B', v)} />
+                  </div>
+                  <p className="muted">{t('sq.straightsNote')}</p>
+                  <h3>{t('sq.vanes')}</h3>
+                  <div className="grid">
+                    <label className="field"><span>{t('sq.vaneCount')}</span><select style={{ width: '100%' }} value={p.vanes} onChange={(e) => {
+                      const next = Number(e.target.value);
+                      if (next === 0) setHideShell(false);
+                      setParam('vanes', next);
+                    }}>
+                      <option value={0}>{t('sq.vaneNone')}</option>
+                      {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select></label>
+                    {p.vanes === 0 ? (
+                      <div className="field" style={{ justifyContent: 'flex-end' }}>
+                        <span>&nbsp;</span>
+                        <button type="button" className="ghost" onClick={() => setParam('vanes', 2)}>{t('sq.install2')}</button>
+                      </div>
+                    ) : (
+                      <Field key="sq.vaneThickness" label={t('p.vaneThickness')} value={p.vaneThickness} factor={1} step={0.1} suffix="mm" min={0.1} max={20} errText={t('err.number')} onChange={(v) => setParam('vaneThickness', v)} />
+                    )}
+                  </div>
+                  {p.vanes > 0 && <>
+                    <div className="grid">
+                      <Field key="sq.vaneSetbackA" label={t('p.vaneSetbackA')} value={p.vaneSetbackA} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('vaneSetbackA', v)} />
+                      <Field key="sq.vaneSetbackB" label={t('p.vaneSetbackB')} value={p.vaneSetbackB} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('vaneSetbackB', v)} />
+                    </div>
+                    <p className="muted">{t('sq.vaneNote')} {t('sq.vaneGap')}: {trim(gap / factor, 2)} {unit}.</p>
+                  </>}
+                </>;
+              })()}
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
               {design.fitting === 'tapRound' && <>
                 <h2>{t('tap.alignment')}</h2>
