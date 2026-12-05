@@ -334,14 +334,14 @@ export function App() {
               </label>
               <label className="extras-check">
                 <input type="checkbox" checked={design.includeExtras ?? false} onChange={(e) => setDesign((d) => ({ ...d, includeExtras: e.target.checked }))} />
-                <span>{t('extras.include')}</span>
+                <span>{t(design.fitting === 'plenum' ? 'extras.includeSeams' : 'extras.include')}</span>
               </label>
               {design.includeExtras && <>
                 <div className="grid">
                   <Field label={t('extras.seamWidth')} value={design.seamAllowanceMm ?? 0} factor={1} step={1} suffix="mm" min={0} max={1000} errText={t('err.number')} onChange={(v) => setDesign((d) => ({ ...d, seamAllowanceMm: v }))} />
                   <Field label={t('extras.seamLength')} value={design.seamLengthM ?? 0} factor={1} step={0.1} suffix="m" min={0} max={100000} errText={t('err.number')} onChange={(v) => setDesign((d) => ({ ...d, seamLengthM: v }))} />
                 </div>
-                <p className="muted">{t('extras.note')}</p>
+                <p className="muted">{t(design.fitting === 'plenum' ? 'extras.seamsNote' : 'extras.note')}</p>
               </>}
               <dl className="result">
                 <div>
@@ -366,7 +366,7 @@ export function App() {
                   </div>
                 )}
               </dl>
-              <p className="muted">{t(design.includeExtras ? 'extras.resultNote' : 'note')}</p>
+              <p className="muted">{t(design.fitting === 'plenum' ? (design.includeExtras ? 'extras.seamsResult' : 'extras.noFlange') : (design.includeExtras ? 'extras.resultNote' : 'note'))}</p>
 
               <h2>{t('export')}</h2>
               <div className="exports">
@@ -405,7 +405,7 @@ export function App() {
                   errText={t('err.number')}
                   onChange={(v) => setDesign((d) => ({ ...d, density: v }))}
                 />
-                {design.fitting !== 'tapRound' && <Field
+                {design.fitting !== 'tapRound' && design.fitting !== 'plenum' && <Field
                   label={t('flange')}
                   value={design.flange}
                   factor={1}
@@ -418,7 +418,7 @@ export function App() {
                 />}
               </div>
               <p className="muted">{automaticThickness !== null ? t('thickness.auto') : t('thickness.manual')}</p>
-              {design.fitting !== 'tapRound' && <p className="muted">{t('flange.note')}</p>}
+              {design.fitting !== 'tapRound' && design.fitting !== 'plenum' && <p className="muted">{t('flange.note')}</p>}
 
             </>
           )}
