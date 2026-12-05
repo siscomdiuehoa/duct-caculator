@@ -1211,46 +1211,84 @@ const cross90: FittingDef = {
 
 const cross3: FittingDef = {
   id: 'cross3',
-  params: [size('W', 400), size('H', 300), size('L', 1000, 20000), size('Wb', 300), size('Lb', 250)],
+  params: [
+    named(size('W1', 400), 'p.cA'),
+    named(size('W2', 300), 'p.c3B'),
+    named(size('W3', 220), 'p.cC'),
+    named(size('H', 250), 'p.depth'),
+    named(size('L', 650, 20000), 'p.cL'),
+    named(length('R', 140), 'p.cR'),
+  ],
   validate(p) {
-    return baseValidate(this.params, p) ?? (p.Wb >= p.L ? 'err.branch' : null);
+    const e = baseValidate(this.params, p);
+    if (e) return e;
+    if (p.L <= p.R + p.W2) return 'err.crossL';
+    if (p.W3 >= p.W1 + p.R) return 'err.crossW3';
+    const dx = p.W1 + p.R - p.W3;
+    const rOut = Math.max(p.R + p.W2, dx * 1.05);
+    const zInt = p.L - rOut + Math.sqrt(Math.max(0, rOut * rOut - dx * dx));
+    if (!(zInt > 1e-6)) return 'err.crossL';
+    return null;
   },
-  build({ W, H, L, Wb, Lb }): Model {
-    // The tee with a second branch on the opposite wall, both centred.
-    const z1 = (L - Wb) / 2;
-    const z2 = z1 + Wb;
-    const xr = W + Lb;
-    const xl = -Lb;
-    const branch = (side: string, x0: number, x1: number): Panel[] => [
-      quad(`${side}-low`, [x0, 0, z1], [x1, 0, z1], [x1, H, z1], [x0, H, z1]),
-      quad(`${side}-high`, [x0, 0, z2], [x1, 0, z2], [x1, H, z2], [x0, H, z2]),
-      quad(`${side}-front`, [x0, 0, z1], [x1, 0, z1], [x1, 0, z2], [x0, 0, z2]),
-      quad(`${side}-back`, [x0, H, z1], [x1, H, z1], [x1, H, z2], [x0, H, z2]),
-    ];
+  build({ W1, W2, W3, H, L, R }): Model {
+    // 3-way curved branch tee matching DU_DuctLab ("Chữ thập 3 miệng"):
+    // Mouth A (W1 x H) at bottom z = 0, Mouth C (W3 x H) at top z = L flush left (x = 0),
+    // Mouth B (W2 x H) on right x = W1 + R flush top (z = L - W2 .. L).
+    const xB = W1 + R;
+    const zBotB = L - W2;
+    const zArcC = zBotB - R;
+    const dx = xB - W3;
+    const rOut = Math.max(R + W2, dx * 1.05);
+    const alpha = Math.asin(Math.min(1, dx / rOut));
+    const zInt = L - rOut + Math.sqrt(Math.max(0, rOut * rOut - dx * dx));
+
+    // Inner throat arc from (W1, zArcC) to (xB, zBotB).
+    const innerArc: P2[] = R > 0 ? arc(xB, zArcC, R, Math.PI, Math.PI / 2) : [[W1, zBotB]];
+    // Outer heel arc from (xB, L) to (W3, zInt).
+    const outerArc: P2[] = arc(xB, L - rOut, rOut, Math.PI / 2, Math.PI / 2 + alpha);
+
+    const outline = dedupe([
+      [0, 0],
+      [W1, 0],
+      [W1, zArcC],
+      ...innerArc,
+      [xB, zBotB],
+      [xB, L],
+      ...outerArc,
+      [W3, zInt],
+      [W3, L],
+      [0, L],
+    ]);
+
     const panels: Panel[] = [
-      quad('front', [0, 0, 0], [W, 0, 0], [W, 0, L], [0, 0, L]),
-      quad('back', [0, H, 0], [W, H, 0], [W, H, L], [0, H, L]),
-      quad('left-wall-low', [0, 0, 0], [0, H, 0], [0, H, z1], [0, 0, z1]),
-      quad('left-wall-high', [0, 0, z2], [0, H, z2], [0, H, L], [0, 0, L]),
-      quad('right-wall-low', [W, 0, 0], [W, H, 0], [W, H, z1], [W, 0, z1]),
-      quad('right-wall-high', [W, 0, z2], [W, H, z2], [W, H, L], [W, 0, L]),
-      ...branch('right', W, xr),
-      ...branch('left', xl, 0),
+      plate('front', outline.map((p) => xz(p, 0))),
+      plate('back', outline.map((p) => xz(p, H))),
+      wall('left-wall', [[0, L], [0, 0]], H),
+      wall('right-straight', [[W1, 0], [W1, zArcC]], H),
+      wall('inner-arc', innerArc, H),
+      wall('outer-arc', outerArc, H),
+      wall('neck-right', [[W3, zInt], [W3, L]], H),
     ];
-    const end = (x: number): Vec3[] => [
-      [x, 0, z1],
-      [x, H, z1],
-      [x, H, z2],
-      [x, 0, z2],
+
+    const mouth = (p: P2, q: P2): Vec3[] => [xz(p, 0), xz(q, 0), xz(q, H), xz(p, H)];
+    const openings = [
+      mouth([0, 0], [W1, 0]),
+      mouth([xB, zBotB], [xB, L]),
+      mouth([W3, L], [0, L]),
     ];
+
     const dims: Dim[] = [
-      { a: [0, 0, 0], b: [W, 0, 0], label: 'W' },
+      { a: [0, 0, 0], b: [W1, 0, 0], label: 'W1' },
+      { a: [xB, 0, zBotB], b: [xB, 0, L], label: 'W2' },
+      { a: [0, 0, L], b: [W3, 0, L], label: 'W3' },
       { a: [0, 0, 0], b: [0, H, 0], label: 'H' },
       { a: [0, 0, 0], b: [0, 0, L], label: 'L' },
-      { a: [xr, 0, z1], b: [xr, 0, z2], label: 'Wb' },
-      { a: [W, 0, z2], b: [xr, 0, z2], label: 'Lb' },
     ];
-    return { panels, dims, openings: [rect(0, W, 0, H, 0), rect(0, W, 0, H, L), end(xr), end(xl)] };
+    if (R > 0) {
+      const mid = innerArc[Math.floor(innerArc.length / 2)];
+      dims.push({ a: [xB, 0, zArcC], b: xz(mid, 0), label: 'R' });
+    }
+    return { panels, dims, openings };
   },
 };
 

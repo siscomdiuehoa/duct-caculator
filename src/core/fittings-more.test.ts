@@ -303,9 +303,24 @@ describe('sheet area by hand', () => {
       0.002,
     );
   });
-  it('cross: the tee with a second branch opposite', () => {
-    const [W, H, L, Wb, Lb] = [400, 300, 1000, 300, 250];
-    expect(area(build('cross3'))).toBeCloseTo(2 * W * L + 2 * H * L - 2 * H * Wb + 2 * (2 * Lb * H + 2 * Lb * Wb), 6);
+  it('cross3: 3-way curved branch tee matches DU_DuctLab dimensions, openings and area', () => {
+    const m = build('cross3');
+    expect(m.openings).toHaveLength(3);
+    expect(flangeLength(m)).toBeCloseTo(2 * (400 + 250) + 2 * (300 + 250) + 2 * (220 + 250), 6);
+    expect(project(m, 'front')).toMatchObject({ w: 540, h: 650 });
+    expect(project(m, 'side')).toMatchObject({ w: 250, h: 650 });
+    expect(project(m, 'plan')).toMatchObject({ w: 540, h: 250 });
+    // Exact cheek + 5-wall sheet area for W1=400, W2=300, W3=220, H=250, L=650, R=140.
+    const rOut = 140 + 300;
+    const dx = 400 + 140 - 220;
+    const dz = Math.sqrt(rOut * rOut - dx * dx);
+    const alpha = Math.asin(dx / rOut);
+    const cheek = 540 * 650 - (140 * 210 + (PI * 140 * 140) / 4) - (dx * rOut - (0.5 * rOut * rOut * alpha + 0.5 * dx * dz));
+    const walls = 250 * (650 + 210 + (PI * 140) / 2 + rOut * alpha + (rOut - dz));
+    close(area(m), 2 * cheek + walls, 0.002);
+    const f = getFitting('cross3')!;
+    expect(f.validate({ ...defaults(f), L: 440 })).toBe('err.crossL');
+    expect(f.validate({ ...defaults(f), W3: 540 })).toBe('err.crossW3');
   });
   it('90 degree cross: cheeks from the outline, walls from the path lengths', () => {
     const [W1, W2, W3, H, L, R, E] = [420, 240, 360, 250, 680, 200, 0];

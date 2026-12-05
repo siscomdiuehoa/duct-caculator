@@ -232,6 +232,11 @@ describe('json and csv', () => {
     d.params = { W: 400, H: 300, Wt: 600, Ht: 500, L: 900 };
     expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W: 600, H: 500, L: 900, layout: 0, midCount: 1 });
   });
+  it('opens a legacy cross3 saved with W, Wb and Lb', () => {
+    const d = JSON.parse(toJson(newDesign('cross3')));
+    d.params = { W: 400, H: 300, L: 1000, Wb: 300, Lb: 250 };
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W1: 400, W2: 300, W3: 400, H: 300, L: 1000, R: 140 });
+  });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
   });

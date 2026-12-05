@@ -107,6 +107,11 @@ export function fromJson(text: string): Design {
         v = ['base', 'neck', 'ribCount'].includes(d.key) ? 0 : d.def;
       } else if (f.id === 'silencer') {
         v = d.def;
+      } else if (f.id === 'cross3') {
+        if (d.key === 'W1' && typeof o.params.W === 'number') v = o.params.W;
+        else if (d.key === 'W2' && typeof o.params.Wb === 'number') v = o.params.Wb;
+        else if (d.key === 'W3' && typeof o.params.W === 'number') v = o.params.W;
+        else v = d.def;
       } else if (f.id === 'offsetS') {
         if (d.key === 'W2') v = typeof o.params.W === 'number' ? o.params.W : d.def;
         else if (d.key === 'H2') v = typeof o.params.H === 'number' ? o.params.H : d.def;
