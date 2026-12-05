@@ -206,7 +206,10 @@ describe('json and csv', () => {
     delete d.params.offsetH;
     delete d.params.baseEnabled;
     delete d.params.flangeEnabled;
-    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ base: 0, neck: 0, offsetW: 0, offsetH: 0, baseEnabled: 1, flangeEnabled: 0 });
+    delete d.params.ribCount;
+    delete d.params.ribHeight;
+    delete d.params.ribWidth;
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ base: 0, neck: 0, offsetW: 0, offsetH: 0, baseEnabled: 1, flangeEnabled: 0, ribCount: 0, ribHeight: 2, ribWidth: 6 });
   });
   it('opens a legacy Z offset with zero straight extensions', () => {
     const d = JSON.parse(toJson(newDesign('offsetS')));

@@ -358,11 +358,12 @@ const squareElbow: FittingDef = {
 
 const tapRound: FittingDef = {
   id: 'tapRound',
-  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck'), count('baseEnabled', 1, 1, 0), count('flangeEnabled', 0, 1, 0), { key: 'offsetW', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetW' }, { key: 'offsetH', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetH' }],
+  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck'), named(count('ribCount', 2, 6, 0), 'p.ribCount'), named(length('ribHeight', 2, 20), 'p.ribHeight'), named(size('ribWidth', 6, 100), 'p.ribWidth'), count('baseEnabled', 1, 1, 0), count('flangeEnabled', 0, 1, 0), { key: 'offsetW', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetW' }, { key: 'offsetH', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetH' }],
   validate(p) {
-    return baseValidate(this.params, p) ?? ((p.baseEnabled ? p.base : 0) + p.neck >= p.L ? 'err.tapLengths' : null) ?? (p.D > Math.min(p.W, p.H) || Math.abs(p.offsetW) > (p.W - p.D) / 2 + 1e-7 || Math.abs(p.offsetH) > (p.H - p.D) / 2 + 1e-7 ? 'err.tapOffset' : null);
+    const outerD = p.D + (p.neck > 0 && p.ribCount > 0 ? 2 * p.ribHeight : 0);
+    return baseValidate(this.params, p) ?? ((p.baseEnabled ? p.base : 0) + p.neck >= p.L ? 'err.tapLengths' : null) ?? (p.neck > 0 && p.ribCount > 0 && p.ribHeight > 0 && p.ribWidth > p.neck / (p.ribCount + 1) ? 'err.ribSpacing' : null) ?? (outerD > Math.min(p.W, p.H) || Math.abs(p.offsetW) > (p.W - outerD) / 2 + 1e-7 || Math.abs(p.offsetH) > (p.H - outerD) / 2 + 1e-7 ? 'err.tapOffset' : null);
   },
-  build({ W, H, D, L, base: requestedBase = 0, neck: neckLength = 0, offsetW = 0, offsetH = 0, baseEnabled = 1, flangeEnabled = 0 }): Model {
+  build({ W, H, D, L, base: requestedBase = 0, neck: neckLength = 0, offsetW = 0, offsetH = 0, baseEnabled = 1, flangeEnabled = 0, ribCount = 0, ribHeight = 2, ribWidth = 6 }): Model {
     const base = baseEnabled ? requestedBase : 0;
     // L is the total length: rectangular foot, transition, and straight round collar.
     const r = D / 2;
@@ -386,7 +387,32 @@ const tapRound: FittingDef = {
     }
     const panels: Panel[] = [{ name: 'transition', a: lower, b: upper, rungs: lower.map((_, k) => k) }];
     if (base > 0) panels.push(...sweep([rect(0, W, 0, H, 0), rect(0, W, 0, H, base)], SIDES));
-    if (neckLength > 0) panels.push(collar('neck', neck, end, quadrants));
+    if (neckLength > 0) {
+      // Approximate rolled beads as rounded, outward profiles. Their radial rise
+      // and axial width are editable; centers are equally spaced on the collar.
+      const profile: [number, number][] = [[0, 0]];
+      if (ribCount > 0 && ribHeight > 0 && ribWidth > 0) {
+        for (let q = 1; q <= ribCount; q++) {
+          const center = neckLength * q / (ribCount + 1);
+          profile.push([center - ribWidth / 2, 0]);
+          for (let j = 1; j <= 4; j++) {
+            const u = j / 4;
+            profile.push([center - ribWidth / 2 + ribWidth * u, ribHeight * (1 - Math.cos(2 * Math.PI * u)) / 2]);
+          }
+        }
+      }
+      profile.push([neckLength, 0]);
+      const cx = W / 2 + offsetW, cy = H / 2 + offsetH;
+      const ring = (at: number, rise: number) => circ.map(([x, y]): Vec3 => [
+        cx + (x - W / 2) * (r + rise) / r,
+        cy + (y - H / 2) * (r + rise) / r,
+        L - neckLength + at,
+      ]);
+      for (let k = 0; k + 1 < profile.length; k++) {
+        if (profile[k + 1][0] - profile[k][0] < 1e-9) continue;
+        panels.push(collar('neck-' + k, ring(...profile[k]), ring(...profile[k + 1]), quadrants));
+      }
+    }
     const dims: Dim[] = [
       { a: [0, 0, 0], b: [W, 0, 0], label: 'W' },
       { a: [W, 0, 0], b: [W, H, 0], label: 'H' },

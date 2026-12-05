@@ -86,12 +86,14 @@ describe('sheet area by hand', () => {
   });
   it('limits offsets so the round collar stays inside the base', () => {
     const f = getFitting('tapRound')!;
-    const p = defaults(f);
+    const p = { ...defaults(f), ribCount: 0 };
     expect(f.validate({ ...p, offsetH: 67.5 })).toBeNull();
     expect(f.validate({ ...p, offsetH: 67.6 })).toBe('err.tapOffset');
     expect(f.validate({ ...p, D: 451 })).toBe('err.tapOffset');
     expect(f.validate({ ...p, offsetW: -142.5 })).toBeNull();
     expect(f.validate({ ...p, offsetW: -142.6 })).toBe('err.tapOffset');
+    expect(f.validate({ ...p, ribCount: 2, ribHeight: 2, offsetH: 67.5 })).toBe('err.tapOffset');
+    expect(f.validate({ ...p, ribCount: 2, ribHeight: 2, offsetH: 65.5 })).toBeNull();
   });
   it('toggles the base extension and rectangular flange independently', () => {
     const normal = build('tapRound');
@@ -125,10 +127,21 @@ describe('sheet area by hand', () => {
     expect(mouthMid(front.dims.find(d => d.label === 'D')!)).toBeCloseTo(185);
     expect(mouthMid(plan.dims.find(d => d.label === 'D')!)).toBeCloseTo(370);
   });
+  it('adds approximate rolled beads to the collar surface and dimensions', () => {
+    const flat = build('tapRound', { ribCount: 0 });
+    const ribbed = build('tapRound', { ribCount: 2, ribHeight: 2, ribWidth: 6 });
+    expect(area(ribbed)).toBeGreaterThan(area(flat));
+    const rings = ribbed.panels.filter(p => p.name.startsWith('neck-'));
+    expect(rings.length).toBeGreaterThan(2);
+    const radii = rings.flatMap(p => [...p.a, ...p.b].map(v => Math.hypot(v[0] - 300, v[1] - 225)));
+    expect(Math.max(...radii)).toBeCloseTo(159.5, 5);
+    expect(getFitting('tapRound')!.validate({ ...defaults(getFitting('tapRound')!), ribWidth: 20 })).toBe('err.ribSpacing');
+  });
   it('round tap includes straight rectangular base and round collar', () => {
     const m = build('tapRound');
     expect(area({ ...m, panels: m.panels.filter(p => ['front', 'right', 'back', 'left'].includes(p.name)) })).toBeCloseTo(2 * (600 + 450) * 50, 5);
-    close(area({ ...m, panels: m.panels.filter(p => p.name === 'neck') }), Math.PI * 315 * 50, 0.002);
+    const plain = build('tapRound', { ribCount: 0 });
+    close(area({ ...plain, panels: plain.panels.filter(p => p.name.startsWith('neck-')) }), Math.PI * 315 * 50, 0.002);
     expect(project(m, 'front', 32).w).toBeCloseTo(320, 6);
     expect(getFitting('tapRound')!.validate({ ...defaults(getFitting('tapRound')!), base: 200, neck: 120 })).toBe('err.tapLengths');
   });

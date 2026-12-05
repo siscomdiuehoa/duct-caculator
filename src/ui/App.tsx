@@ -127,6 +127,7 @@ export function App() {
   useEffect(() => void store('unit', unit), [unit]);
 
   const fitting = getFitting(design.fitting)!;
+  const tapOutsideDiameter = design.params.D + (design.params.neck > 0 && design.params.ribCount > 0 ? 2 * (design.params.ribHeight ?? 0) : 0);
   const automaticThickness = lowPressureThickness(design.fitting, design.params);
   const effectiveDesign = { ...design, quantity: design.quantity ?? 1, includeExtras: design.includeExtras ?? false,
     flangeKgPerM: design.flangeKgPerM ?? 0, seamAllowanceMm: design.seamAllowanceMm ?? 0, seamLengthM: design.seamLengthM ?? 0,
@@ -164,7 +165,7 @@ export function App() {
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
     const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
-    const priorTap: Record<string, number> = d.fitting === 'tapRound' ? { base: 0, neck: 0 } : d.fitting === 'offsetS' ? { E: 0, F: 0 } : {};
+    const priorTap: Record<string, number> = d.fitting === 'tapRound' ? { base: 0, neck: 0, ribCount: 0 } : d.fitting === 'offsetS' ? { E: 0, F: 0 } : {};
     const params = legacy ? { ...defaults(getFitting(d.fitting)!), ...priorTap, ...d.params } : d.params;
     const extras = newDesign(d.fitting);
     setDesign({ ...extras, ...d, params, quantity: Number.isInteger(d.quantity) && d.quantity > 0 ? d.quantity : 1, flange: Number.isFinite(d.flange) ? d.flange : DEFAULT_FLANGE });
@@ -326,8 +327,8 @@ export function App() {
                     factor={p.kind ? 1 : factor}
                     step={p.kind ? p.step : STEP[unit]}
                     suffix={p.kind === 'angle' ? '°' : p.kind === 'count' ? '' : unit}
-                    min={design.fitting === 'tapRound' && p.key === 'offsetW' ? -Math.max(0, (design.params.W - design.params.D) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? -Math.max(0, (design.params.H - design.params.D) / 2) : p.min}
-                    max={design.fitting === 'tapRound' && p.key === 'offsetW' ? Math.max(0, (design.params.W - design.params.D) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? Math.max(0, (design.params.H - design.params.D) / 2) : p.max}
+                    min={design.fitting === 'tapRound' && p.key === 'offsetW' ? -Math.max(0, (design.params.W - tapOutsideDiameter) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? -Math.max(0, (design.params.H - tapOutsideDiameter) / 2) : p.min}
+                    max={design.fitting === 'tapRound' && p.key === 'offsetW' ? Math.max(0, (design.params.W - tapOutsideDiameter) / 2) : design.fitting === 'tapRound' && p.key === 'offsetH' ? Math.max(0, (design.params.H - tapOutsideDiameter) / 2) : p.max}
                     errText={t('err.number')}
                     onChange={(v) => setParam(p.key, v)}
                   />
@@ -339,7 +340,7 @@ export function App() {
                 <button type="button" onClick={() => setDesign((d) => ({ ...d, params: { ...d.params, offsetW: 0, offsetH: 0 } }))}>{t('tap.centerBoth')}</button>
                 <div className="grid">
                   {(['offsetW', 'offsetH'] as const).map((key) => {
-                    const limit = Math.max(0, ((key === 'offsetW' ? design.params.W : design.params.H) - design.params.D) / 2);
+                    const limit = Math.max(0, ((key === 'offsetW' ? design.params.W : design.params.H) - tapOutsideDiameter) / 2);
                     return <label className="field" key={key}>
                       <span>{t(key === 'offsetW' ? 'tap.alignWidth' : 'tap.alignHeight')}</span>
                       <select style={{ width: '100%' }} value={tapAlignment(design.params[key], limit)} onChange={(e) => {
@@ -355,6 +356,7 @@ export function App() {
                   })}
                 </div>
                 <p className="muted">{t('tap.offsetNote')}</p>
+                <p className="muted">{t('tap.ribNote')}</p>
               </>}
               {design.fitting === 'offsetS' && <p className="muted">{t('z.angle')}: {offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F)?.angle.toFixed(2) ?? '—'}° · {t('z.note')}</p>}
 

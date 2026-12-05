@@ -96,8 +96,21 @@ export function project(model: Model, id: ViewId, flange = 0, size?: number): Vi
         [pt(lo, z0), pt(lo, zBase)], [pt(hi, z0), pt(hi, zBase)],
         [pt(lo, zBase), pt(r0, zShoulder)], [pt(hi, zBase), pt(r1, zShoulder)],
         [pt(r0, zShoulder), pt(r1, zShoulder)], [pt(r0, zTop), pt(r1, zTop)],
-        [pt(r0, zShoulder), pt(r0, zTop)], [pt(r1, zShoulder), pt(r1, zTop)],
+        // Collar profiles are added from the actual mesh below.
       ];
+      const collarPanels = model.panels.filter((panel) => panel.name.startsWith('neck-'));
+      collarPanels.forEach((panel) => {
+        if (!panel.a.length || !panel.b.length) return;
+        const a0 = Math.min(...panel.a.map((v) => v[j])) - min[j];
+        const a1 = Math.max(...panel.a.map((v) => v[j])) - min[j];
+        const b0 = Math.min(...panel.b.map((v) => v[j])) - min[j];
+        const b1 = Math.max(...panel.b.map((v) => v[j])) - min[j];
+        const za = panel.a[0][2] - min[2], zb = panel.b[0][2] - min[2];
+        drawn.push([pt(a0, za), pt(b0, zb)], [pt(a1, za), pt(b1, zb)]);
+        if (Math.abs(a0 - b0) > 1e-7 || Math.abs(a1 - b1) > 1e-7) {
+          drawn.push([pt(a0, za), pt(a1, za)]);
+        }
+      });
       const positions = [...new Set(rim.map((v) => Math.round((v[j] - min[j]) * 1000) / 1000))];
       positions.forEach((v) => {
         if (v <= center + 1e-6) drawn.push([pt(lo, zBase), pt(v, zShoulder)]);
