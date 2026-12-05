@@ -45,7 +45,11 @@ export function newDesign(fitting: string): Design {
   const f = getFitting(fitting);
   if (!f) throw new Error('unknown fitting');
   const params = defaults(f);
-  return { fitting, params, thickness: lowPressureThickness(fitting, params) ?? DEFAULT_THICKNESS, density: DEFAULT_DENSITY, flange: DEFAULT_FLANGE, quantity: 1, includeExtras: false, flangeKgPerM: 0, seamAllowanceMm: 0, seamLengthM: 0 };
+  const isRound = f.category === 'round';
+  const thickness = lowPressureThickness(fitting, params) ?? (isRound ? 0.8 : DEFAULT_THICKNESS);
+  const density = isRound && fitting !== 'roundSilencer' ? 7930 : DEFAULT_DENSITY;
+  const flange = isRound ? 0 : DEFAULT_FLANGE;
+  return { fitting, params, thickness, density, flange, quantity: 1, includeExtras: false, flangeKgPerM: 0, seamAllowanceMm: 0, seamLengthM: 0 };
 }
 
 /** Approximate flange as a flat sheet ring of the same thickness as the duct. */
@@ -67,6 +71,22 @@ export function totals(d: Design) {
     const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + baffleArea * coreSheetThick) / 1000 * d.density;
     const woolWeight = sol ? sol.coreVolumeM3 * (d.params.coreDensity ?? 32) + sol.insVolumeM3 * (d.params.insDensity ?? 40) : 0;
     return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
+  }
+  if (d.fitting === 'roundSilencer') {
+    const perfPanels = model.panels.filter((p) => p.name.startsWith('perf-'));
+    const casingPanels = model.panels.filter((p) => !p.name.startsWith('perf-'));
+    const casingArea = area({ ...model, panels: casingPanels }) / 1e6;
+    const perfArea = perfPanels.length ? area({ ...model, panels: perfPanels }) / 1e6 : 0;
+    const sheetArea = casingArea + perfArea + seamArea;
+    const openFrac = Math.max(0, Math.min(1, (d.params.openRatio ?? 23) / 100));
+    const perfThick = d.params.perfThick ?? 0.6;
+    const r = d.params.D / 2;
+    const rOut = r + (d.params.woolThick ?? 50);
+    const rPod = d.params.hasPod === 1 ? r * 0.45 : 0;
+    const woolVolM3 = (Math.PI * (rOut * rOut - r * r + rPod * rPod) * d.params.L) / 1e9;
+    const steelWeight = ((casingArea + seamArea) * d.thickness + perfArea * (1 - openFrac) * perfThick) / 1000 * d.density;
+    const woolWeight = woolVolM3 * (d.params.woolDensity ?? 48);
+    return { sheetArea: sheetArea * qty, flangeArea: 0, weight: (steelWeight + woolWeight) * qty, flangeLength: 0 };
   }
   const vanePanels = d.fitting === 'squareElbow' && d.params.vanes > 0 ? model.panels.filter((p) => p.name.startsWith('vane-')) : [];
   const vaneArea = vanePanels.length ? area({ ...model, panels: vanePanels }) / 1e6 : 0;

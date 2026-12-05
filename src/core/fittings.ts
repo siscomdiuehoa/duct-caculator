@@ -1292,6 +1292,340 @@ const cross3: FittingDef = {
   },
 };
 
+const ROUND_QUADRANTS = [0, ROUND_STEPS / 4, ROUND_STEPS / 2, (3 * ROUND_STEPS) / 4];
+
+/** A circle in the Y-Z plane centred at (x, 0, 0). */
+function circleYZ(x: number, r: number, steps = ROUND_STEPS): Vec3[] {
+  return Array.from({ length: steps }, (_, k) => {
+    const a = (Math.PI * 2 * k) / steps;
+    return [x, r * Math.sin(a), r * Math.cos(a)] as Vec3;
+  });
+}
+
+const roundStraight: FittingDef = {
+  id: 'roundStraight',
+  category: 'round',
+  params: [named(size('D', 200), 'p.rD'), named(size('L', 1000, 20000), 'p.rL')],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ D, L }): Model {
+    const r = D / 2;
+    const c0 = circleYZ(0, r);
+    const c1 = circleYZ(L, r);
+    const dims: Dim[] = [
+      { a: [0, 0, -r], b: [0, 0, r], label: 'ØD' },
+      { a: [0, -r, -r], b: [L, -r, -r], label: 'L' },
+    ];
+    return {
+      panels: [collar('body', c0, c1, ROUND_QUADRANTS)],
+      dims,
+      openings: [c0, c1],
+      bare: [0, 1],
+    };
+  },
+};
+
+const roundElbow: FittingDef = {
+  id: 'roundElbow',
+  category: 'round',
+  params: [
+    named(size('D', 200), 'p.rD'),
+    named(size('R', 250), 'p.rR'),
+    { key: 'angle', def: 90, min: 5, max: 180, step: 1, kind: 'angle' },
+    named(count('segments', 4, 12, 2), 'p.rSegments'),
+    length('A', 40),
+    length('B', 40),
+  ],
+  validate(p) {
+    const e = baseValidate(this.params, p);
+    if (e) return e;
+    if (p.R <= p.D / 2) return 'err.roundRadius';
+    return null;
+  },
+  build({ D, R, angle = 90, segments = 4, A = 40, B = 40 }): Model {
+    // Segmented (gore) round elbow in X-Z plane bending upwards (+Z) around (A, 0, R).
+    const r = D / 2;
+    const theta = (angle * Math.PI) / 180;
+    const delta = theta / (2 * (segments - 1));
+    const cosD = Math.cos(delta);
+    const ringAt = (fn: (u: number) => Vec3): Vec3[] =>
+      Array.from({ length: ROUND_STEPS }, (_, k) => fn((Math.PI * 2 * k) / ROUND_STEPS));
+
+    const inlet = ringAt((u) => [0, r * Math.sin(u), -r * Math.cos(u)]);
+    const joints: Vec3[][] = [];
+    for (let j = 0; j < segments - 1; j++) {
+      const a = (2 * j + 1) * delta;
+      joints.push(
+        ringAt((u) => {
+          const rho = (R + r * Math.cos(u)) / cosD;
+          return [A + rho * Math.sin(a), r * Math.sin(u), R - rho * Math.cos(a)];
+        }),
+      );
+    }
+    const outlet = ringAt((u) => {
+      const rho = R + r * Math.cos(u);
+      return [
+        A + rho * Math.sin(theta) + B * Math.cos(theta),
+        r * Math.sin(u),
+        R - rho * Math.cos(theta) + B * Math.sin(theta),
+      ];
+    });
+
+    const rings = [inlet, ...joints, outlet];
+    const panels: Panel[] = [];
+    for (let i = 0; i + 1 < rings.length; i++) {
+      panels.push(collar(`gore-${i}`, rings[i], rings[i + 1], ROUND_QUADRANTS));
+    }
+    const dims: Dim[] = [
+      { a: [0, 0, -r], b: [0, 0, r], label: 'ØD' },
+      { a: [A, 0, R], b: [A + R * Math.sin(theta / 2), 0, R - R * Math.cos(theta / 2)], label: 'R' },
+    ];
+    if (A > 0) dims.push({ a: [0, 0, -r], b: [A, 0, -r], label: 'A' });
+    if (B > 0) {
+      const p0: Vec3 = [A + (R + r) * Math.sin(theta), 0, R - (R + r) * Math.cos(theta)];
+      const p1: Vec3 = [p0[0] + B * Math.cos(theta), 0, p0[2] + B * Math.sin(theta)];
+      dims.push({ a: p0, b: p1, label: 'B' });
+    }
+    return { panels, dims, openings: [inlet, outlet], bare: [0, 1] };
+  },
+};
+
+const roundReducer: FittingDef = {
+  id: 'roundReducer',
+  category: 'round',
+  params: [named(size('D1', 200), 'p.rD1'), named(size('D2', 160), 'p.rD2'), named(size('L', 180, 20000), 'p.rL')],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ D1, D2, L }): Model {
+    const r1 = D1 / 2;
+    const r2 = D2 / 2;
+    const c0 = circleYZ(0, r1);
+    const c1 = circleYZ(L, r2);
+    const rm = Math.max(r1, r2);
+    const dims: Dim[] = [
+      { a: [0, 0, -r1], b: [0, 0, r1], label: 'ØA' },
+      { a: [L, 0, -r2], b: [L, 0, r2], label: 'ØB' },
+      { a: [0, -rm, -rm], b: [L, -rm, -rm], label: 'L' },
+    ];
+    return {
+      panels: [collar('cone', c0, c1, ROUND_QUADRANTS)],
+      dims,
+      openings: [c0, c1],
+      bare: [0, 1],
+    };
+  },
+};
+
+const roundCoupling: FittingDef = {
+  id: 'roundCoupling',
+  category: 'round',
+  params: [
+    named(size('D', 200), 'p.rPipeD'),
+    named(size('L', 100, 5000), 'p.rL'),
+    { key: 'clearance', def: 0.5, min: 0, max: 20, step: 0.1, label: 'p.rClearance' },
+  ],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ D, L, clearance = 0.5 }): Model {
+    const r = (D + clearance) / 2;
+    const c0 = circleYZ(0, r);
+    const c1 = circleYZ(L, r);
+    const dims: Dim[] = [
+      { a: [0, 0, -r], b: [0, 0, r], label: 'ØD' },
+      { a: [0, -r, -r], b: [L, -r, -r], label: 'L' },
+    ];
+    return {
+      panels: [collar('sleeve', c0, c1, ROUND_QUADRANTS)],
+      dims,
+      openings: [c0, c1],
+      bare: [0, 1],
+    };
+  },
+};
+
+const roundCap: FittingDef = {
+  id: 'roundCap',
+  category: 'round',
+  params: [
+    named(size('D', 200), 'p.rPipeD'),
+    named(size('L', 35, 1000), 'p.rCapDepth'),
+    { key: 'clearance', def: 0.5, min: 0, max: 20, step: 0.1, label: 'p.rClearance' },
+  ],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ D, L, clearance = 0.5 }): Model {
+    const r = (D + clearance) / 2;
+    const c0 = circleYZ(0, r);
+    const c1 = circleYZ(L, r);
+    const dims: Dim[] = [
+      { a: [0, 0, -r], b: [0, 0, r], label: 'ØD' },
+      { a: [0, -r, -r], b: [L, -r, -r], label: 'L' },
+    ];
+    return {
+      panels: [collar('sleeve', c0, c1, ROUND_QUADRANTS), plate('cap', c1)],
+      dims,
+      openings: [c0],
+      bare: [0],
+    };
+  },
+};
+
+const roundTee: FittingDef = {
+  id: 'roundTee',
+  category: 'round',
+  params: [
+    named(size('D', 200), 'p.rMainD'),
+    named(size('L', 350, 20000), 'p.rL'),
+    named(size('Db', 160), 'p.rBranchD'),
+    named(size('Hb', 170, 5000), 'p.rBranchH'),
+  ],
+  validate(p) {
+    const e = baseValidate(this.params, p);
+    if (e) return e;
+    if (p.Db > p.D) return 'err.roundTeeD';
+    if (p.Db >= p.L) return 'err.branch';
+    if (p.Hb <= p.D / 2) return 'err.roundTeeH';
+    return null;
+  },
+  build({ D, L, Db, Hb }): Model {
+    // Main cylinder along X (0 -> L), perpendicular branch along +Z at x = L/2 with exact saddle cut.
+    const r = D / 2;
+    const rb = Db / 2;
+    const xc = L / 2;
+    const xL = xc - rb;
+    const xR = xc + rb;
+    const c0 = circleYZ(0, r);
+    const cL = circleYZ(xL, r);
+    const cR = circleYZ(xR, r);
+    const c1 = circleYZ(L, r);
+
+    const panels: Panel[] = [
+      collar('main-left', c0, cL, ROUND_QUADRANTS),
+      collar('main-right', cR, c1, ROUND_QUADRANTS),
+    ];
+
+    // Middle trunk band split around the exact cylinder-cylinder saddle opening.
+    const midTris: [Vec3, Vec3, Vec3][] = [];
+    const midLines: [Vec3, Vec3][] = [];
+    const pt = (x: number, a: number): Vec3 => [x, r * Math.sin(a), r * Math.cos(a)];
+    const saddleDx = (a: number): number => {
+      const y = r * Math.sin(a);
+      const z = r * Math.cos(a);
+      return z > 0 && Math.abs(y) < rb ? Math.sqrt(Math.max(0, rb * rb - y * y)) : 0;
+    };
+    const pushQuad = (p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) => {
+      midTris.push([p0, p1, p2], [p0, p2, p3]);
+    };
+    for (let k = 0; k < ROUND_STEPS; k++) {
+      const a0 = (Math.PI * 2 * k) / ROUND_STEPS;
+      const a1 = (Math.PI * 2 * (k + 1)) / ROUND_STEPS;
+      const d0 = saddleDx(a0);
+      const d1 = saddleDx(a1);
+      if (d0 === 0 && d1 === 0) {
+        pushQuad(pt(xL, a0), pt(xR, a0), pt(xR, a1), pt(xL, a1));
+        if (k === ROUND_STEPS / 2) midLines.push([pt(xL, a0), pt(xR, a0)]);
+      } else {
+        const xl0 = xc - d0;
+        const xl1 = xc - d1;
+        const xr0 = xc + d0;
+        const xr1 = xc + d1;
+        if (xl0 > xL + 1e-6 || xl1 > xL + 1e-6) pushQuad(pt(xL, a0), pt(xl0, a0), pt(xl1, a1), pt(xL, a1));
+        if (xr0 < xR - 1e-6 || xr1 < xR - 1e-6) pushQuad(pt(xr0, a0), pt(xR, a0), pt(xR, a1), pt(xr1, a1));
+      }
+    }
+    panels.push({ name: 'main-mid', a: [], b: [], tris: midTris, lines: midLines });
+
+    // Branch cylinder from saddle curve up to z = Hb.
+    const saddle: Vec3[] = [];
+    const top: Vec3[] = [];
+    for (let k = 0; k < ROUND_STEPS; k++) {
+      const u = (Math.PI * 2 * k) / ROUND_STEPS;
+      const xb = xc + rb * Math.cos(u);
+      const yb = rb * Math.sin(u);
+      const zb = Math.sqrt(Math.max(0, r * r - yb * yb));
+      saddle.push([xb, yb, zb]);
+      top.push([xb, yb, Hb]);
+    }
+    panels.push(collar('branch', saddle, top, ROUND_QUADRANTS));
+
+    const dims: Dim[] = [
+      { a: [0, 0, -r], b: [0, 0, r], label: 'ØD' },
+      { a: [0, -r, -r], b: [L, -r, -r], label: 'L' },
+      { a: [xc - rb, 0, Hb], b: [xc + rb, 0, Hb], label: 'ØDb' },
+      { a: [xc + rb, 0, 0], b: [xc + rb, 0, Hb], label: 'Hb' },
+    ];
+    return { panels, dims, openings: [c0, c1, top], bare: [0, 1, 2] };
+  },
+};
+
+const roundSilencer: FittingDef = {
+  id: 'roundSilencer',
+  category: 'round',
+  params: [
+    named(size('D', 315), 'p.rsD'),
+    named(size('L', 900, 20000), 'p.rsL'),
+    named(length('collar', 50, 1000), 'p.rsCollar'),
+    { key: 'perfThick', def: 0.6, min: 0.1, max: 5, step: 0.1, label: 'p.rsPerfThick' },
+    { key: 'openRatio', def: 23, min: 0, max: 80, step: 1, kind: 'count', label: 'p.rsOpenRatio' },
+    named(size('woolThick', 50, 500), 'p.rsWoolThick'),
+    { key: 'woolDensity', def: 48, min: 0, max: 500, step: 1, label: 'p.rsWoolDensity' },
+    count('hasPod', 0, 1, 0),
+  ],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ D, L, collar: col = 50, woolThick = 50, hasPod = 0 }): Model {
+    const r = D / 2;
+    const rOut = r + woolThick;
+    const x0 = 0;
+    const x1 = col;
+    const x2 = col + L;
+    const x3 = L + 2 * col;
+
+    const cIn0 = circleYZ(x0, r);
+    const cIn1 = circleYZ(x1, r);
+    const cIn2 = circleYZ(x2, r);
+    const cIn3 = circleYZ(x3, r);
+    const cOut1 = circleYZ(x1, rOut);
+    const cOut2 = circleYZ(x2, rOut);
+
+    const panels: Panel[] = [
+      collar('body', cOut1, cOut2, ROUND_QUADRANTS),
+      { name: 'end-a', a: closed(cIn1), b: closed(cOut1), rungs: [] },
+      { name: 'end-b', a: closed(cIn2), b: closed(cOut2), rungs: [] },
+      collar('perf-inner', cIn1, cIn2, ROUND_QUADRANTS),
+    ];
+    if (col > 0) {
+      panels.push(
+        collar('collar-a', cIn0, cIn1, ROUND_QUADRANTS),
+        collar('collar-b', cIn2, cIn3, ROUND_QUADRANTS),
+      );
+    }
+    if (hasPod === 1) {
+      const rPod = r * 0.45;
+      const p1 = circleYZ(x1, rPod);
+      const p2 = circleYZ(x2, rPod);
+      panels.push(
+        collar('perf-pod', p1, p2, ROUND_QUADRANTS),
+        plate('perf-pod-a', p1),
+        plate('perf-pod-b', p2),
+      );
+    }
+
+    const dims: Dim[] = [
+      { a: [x0, 0, -r], b: [x0, 0, r], label: 'ØD' },
+      { a: [x1, 0, -rOut], b: [x1, 0, rOut], label: 'ØNgoài' },
+      { a: [x1, -rOut, -rOut], b: [x2, -rOut, -rOut], label: 'L' },
+    ];
+    if (col > 0) dims.push({ a: [x0, -r, -r], b: [x1, -r, -r], label: 'Khâu' });
+    return { panels, dims, openings: [cIn0, cIn3], bare: [0, 1] };
+  },
+};
+
 export const FITTINGS: FittingDef[] = [
   straight,
   offsetS,
@@ -1307,6 +1641,13 @@ export const FITTINGS: FittingDef[] = [
   bullhead,
   cross3,
   cross90,
+  roundStraight,
+  roundElbow,
+  roundReducer,
+  roundCoupling,
+  roundCap,
+  roundTee,
+  roundSilencer,
 ];
 
 export function getFitting(id: string): FittingDef | undefined {

@@ -184,11 +184,13 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
       );
     };
     const vanePanels = model.panels.filter((p) => p.name.startsWith('vane-'));
-    const bafflePanels = model.panels.filter((p) => p.name.startsWith('baffle-'));
+    const bafflePanels = model.panels.filter((p) => p.name.startsWith('baffle-') || p.name.startsWith('perf-'));
     const insPanels = model.panels.filter((p) => p.name.startsWith('insulation-'));
     const hasInterior = vanePanels.length > 0 || bafflePanels.length > 0 || insPanels.length > 0;
     const bodyPanels = hasInterior
-      ? model.panels.filter((p) => !p.name.startsWith('vane-') && !p.name.startsWith('baffle-') && !p.name.startsWith('insulation-'))
+      ? model.panels.filter(
+          (p) => !p.name.startsWith('vane-') && !p.name.startsWith('baffle-') && !p.name.startsWith('perf-') && !p.name.startsWith('insulation-'),
+        )
       : model.panels;
     solid(bodyPanels, ACI.body, ACI.edge, hideShell && hasInterior, 1);
     solid(vanePanels, ACI.vane, ACI.vaneEdge, false, 2);

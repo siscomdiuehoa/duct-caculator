@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaults, FITTINGS, getFitting } from '../core/fittings';
+import type { FittingDef } from '../core/types';
 import { edges } from '../core/measure';
 
 const iconCache = new Map<string, { d: string; view: string }>();
@@ -36,15 +37,16 @@ export function FittingIcon({ id }: { id: string }) {
 
 interface Props {
   value: string;
+  items?: FittingDef[];
   label: string;
   name: (id: string) => string;
   onChange: (id: string) => void;
 }
 
 /** Drop-down list of fitting types, each with a small drawing of its shape. */
-export function FittingPicker({ value, label, name, onChange }: Props) {
+export function FittingPicker({ value, items = FITTINGS, label, name, onChange }: Props) {
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(() => FITTINGS.findIndex((f) => f.id === value));
+  const [active, setActive] = useState(() => Math.max(0, items.findIndex((f) => f.id === value)));
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
@@ -63,11 +65,11 @@ export function FittingPicker({ value, label, name, onChange }: Props) {
   }, [open, active]);
 
   const show = () => {
-    setActive(FITTINGS.findIndex((f) => f.id === value));
+    setActive(Math.max(0, items.findIndex((f) => f.id === value)));
     setOpen(true);
   };
   const choose = (i: number) => {
-    onChange(FITTINGS[i].id);
+    if (items[i]) onChange(items[i].id);
     setOpen(false);
   };
   const onKey = (e: React.KeyboardEvent) => {
@@ -78,7 +80,7 @@ export function FittingPicker({ value, label, name, onChange }: Props) {
       }
       return;
     }
-    const last = FITTINGS.length - 1;
+    const last = items.length - 1;
     if (e.key === 'ArrowDown') setActive((i) => Math.min(last, i + 1));
     else if (e.key === 'ArrowUp') setActive((i) => Math.max(0, i - 1));
     else if (e.key === 'Home') setActive(0);
@@ -113,7 +115,7 @@ export function FittingPicker({ value, label, name, onChange }: Props) {
       </button>
       {open && (
         <ul className="picker-list" role="listbox" id={listId} ref={list} aria-label={label}>
-          {FITTINGS.map((f, i) => (
+          {items.map((f, i) => (
             <li
               key={f.id}
               id={`${listId}-${i}`}

@@ -26,13 +26,13 @@ describe('earcut', () => {
 
 describe('every fitting', () => {
   it('builds its defaults into a finite model with openings and labels it can draw', () => {
-    expect(FITTINGS).toHaveLength(14);
+    expect(FITTINGS).toHaveLength(21);
     for (const f of FITTINGS) {
       const p = defaults(f);
       expect(f.validate(p), f.id).toBeNull();
       const m = f.build(p);
       expect(area(m), f.id).toBeGreaterThan(0);
-      expect(m.openings.length, f.id).toBeGreaterThanOrEqual(2);
+      expect(m.openings.length, f.id).toBeGreaterThanOrEqual(f.id === 'roundCap' ? 1 : 2);
       const { min, max } = bounds(m);
       expect([...min, ...max].every(Number.isFinite), f.id).toBe(true);
       expect(new Set(m.dims.map((d) => d.label)).size, f.id).toBe(m.dims.length);
@@ -335,6 +335,33 @@ describe('sheet area by hand', () => {
     const cheek = W1 * R + 2 * (R * R - (PI * R * R) / 4) + 2 * xe * W2;
     const walls = 2 * H * ((PI * R) / 2 + E) + H * 2 * xe;
     close(area(build('bullhead')), 2 * cheek + walls, 0.002);
+  });
+  it('round fittings match DU_DuctLab areas, weights and extents', () => {
+    // 1. Round straight duct (D=200, L=1000) -> ~0.628 m2
+    close(area(build('roundStraight')), PI * 200 * 1000, 0.002);
+    expect(project(build('roundStraight'), 'front')).toMatchObject({ w: 1000, h: 200 });
+    // 2. Round 4-gore elbow (D=200, R=250, 90 deg, A=40, B=40) -> ~0.303 m2, 390 x 390
+    close(area(build('roundElbow')), 302_800, 0.01);
+    expect(project(build('roundElbow'), 'front')).toMatchObject({ w: 390, h: 390 });
+    expect(getFitting('roundElbow')!.validate({ ...defaults(getFitting('roundElbow')!), R: 100 })).toBe('err.roundRadius');
+    // 3. Round reducer (D1=200, D2=160, L=180) -> ~0.1024 m2
+    close(area(build('roundReducer')), PI * 180 * Math.hypot(180, 20), 0.002);
+    // 4. Round coupling (D=200, L=100, clearance=0.5) -> ~0.063 m2
+    close(area(build('roundCoupling')), PI * 200.5 * 100, 0.002);
+    // 5. Round end cap (D=200, L=35, clearance=0.5) -> ~0.0536 m2
+    close(area(build('roundCap')), PI * 200.5 * 35 + (PI * 200.5 * 200.5) / 4, 0.002);
+    // 6. Round 90 deg tee (D=200, L=350, Db=160, Hb=170) -> ~0.240 m2, 350 x 270
+    close(area(build('roundTee')), 240_000, 0.02);
+    expect(project(build('roundTee'), 'front')).toMatchObject({ w: 350, h: 270 });
+    expect(getFitting('roundTee')!.validate({ ...defaults(getFitting('roundTee')!), Db: 220 })).toBe('err.roundTeeD');
+    expect(getFitting('roundTee')!.validate({ ...defaults(getFitting('roundTee')!), Hb: 100 })).toBe('err.roundTeeH');
+    // 7. Round silencer (D=315, L=900, collar=50, woolThick=50) -> ~2.28 m2, ~14.4 kg; pod increases both
+    const rs0 = totals(newDesign('roundSilencer'));
+    const rs1 = totals({ ...newDesign('roundSilencer'), params: { ...defaults(getFitting('roundSilencer')!), hasPod: 1 } });
+    close(rs0.sheetArea, 2.278, 0.01);
+    close(rs0.weight, 14.42, 0.02);
+    expect(rs1.sheetArea).toBeGreaterThan(rs0.sheetArea + 0.25);
+    expect(rs1.weight).toBeGreaterThan(rs0.weight + 1.2);
   });
 });
 

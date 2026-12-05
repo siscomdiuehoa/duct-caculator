@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
-import { defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
+import { defaults, FITTINGS, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -131,6 +131,11 @@ export function App() {
   useEffect(() => void store('unit', unit), [unit]);
 
   const fitting = getFitting(design.fitting)!;
+  const ductFamily: 'rect' | 'round' = fitting.category === 'round' ? 'round' : 'rect';
+  const familyFittings = useMemo(
+    () => FITTINGS.filter((f) => (f.category === 'round' ? 'round' : 'rect') === ductFamily),
+    [ductFamily],
+  );
   const tapOutsideDiameter = design.params.D + (design.params.neck > 0 && design.params.ribCount > 0 ? 2 * (design.params.ribHeight ?? 0) : 0);
   const automaticThickness = lowPressureThickness(design.fitting, design.params);
   const effectiveDesign = { ...design, quantity: design.quantity ?? 1, includeExtras: design.includeExtras ?? false,
@@ -161,7 +166,7 @@ export function App() {
   const sqm = result.sheetArea;
   const kg = result.weight;
   const flange = current.design.flange;
-  const noFlange = design.fitting === 'plenum' || (design.fitting === 'tapRound' && design.params.flangeEnabled !== 1);
+  const noFlange = fitting.category === 'round' || design.fitting === 'plenum' || (design.fitting === 'tapRound' && design.params.flangeEnabled !== 1);
 
   const setParam = (key: string, v: number) => setDesign((d) => ({
     ...d,
@@ -201,7 +206,18 @@ export function App() {
     setPreset('iso');
     setFrame((n) => n + 1);
   };
-  const pick = (id: string) => open({ ...design, fitting: id, params: defaults(getFitting(id)!) });
+  const pick = (id: string) => {
+    const nextDef = getFitting(id)!;
+    if ((nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') || id === 'roundSilencer' || design.fitting === 'roundSilencer') {
+      open(newDesign(id));
+      return;
+    }
+    open({ ...design, fitting: id, params: defaults(nextDef) });
+  };
+  const switchFamily = (fam: 'rect' | 'round') => {
+    if (fam === ductFamily) return;
+    open(newDesign(fam === 'round' ? 'roundStraight' : 'elbow90'));
+  };
 
   const exportAs = (kind: 'dxf' | 'csv') => {
     const d = current.design;
@@ -275,7 +291,7 @@ export function App() {
                   <span>{t('z.showHardDims')}</span>
                 </label>
               )}
-              {((design.fitting === 'squareElbow' && design.params.vanes > 0) || design.fitting === 'silencer') && (
+              {((design.fitting === 'squareElbow' && design.params.vanes > 0) || design.fitting === 'silencer' || design.fitting === 'roundSilencer') && (
                 <label className="check">
                   <input type="checkbox" aria-label={t('sq.hideShell')} checked={hideShell} onChange={(e) => setHideShell(e.target.checked)} />
                   <span>{t('sq.hideShell')}</span>
@@ -289,7 +305,7 @@ export function App() {
             frameKey={`${current.design.fitting}:${frame}`}
             preset={preset}
             showDims={showDims}
-            hideShell={(design.fitting === 'squareElbow' || design.fitting === 'silencer') && hideShell}
+            hideShell={(design.fitting === 'squareElbow' || design.fitting === 'silencer' || design.fitting === 'roundSilencer') && hideShell}
             dimText={dimText}
             failText={t('err.webgl')}
           />
@@ -344,8 +360,16 @@ export function App() {
             </>
           ) : (
             <>
+              <div className="seg" style={{ marginBottom: 12 }}>
+                <button type="button" className={ductFamily === 'rect' ? 'on' : ''} onClick={() => switchFamily('rect')}>
+                  {t('duct.rect')}
+                </button>
+                <button type="button" className={ductFamily === 'round' ? 'on' : ''} onClick={() => switchFamily('round')}>
+                  {t('duct.round')}
+                </button>
+              </div>
               <h2>{t('fitting')}</h2>
-              <FittingPicker value={design.fitting} label={t('fitting')} name={(id) => t(`f.${id}`)} onChange={pick} />
+              <FittingPicker value={design.fitting} items={familyFittings} label={t('fitting')} name={(id) => t(`f.${id}`)} onChange={pick} />
 
               <div className="row">
                 <h2>{t('size')}</h2>
@@ -362,7 +386,7 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
-              {design.fitting !== 'offsetS' && design.fitting !== 'squareElbow' && design.fitting !== 'silencer' && <div className="grid">
+              {design.fitting !== 'offsetS' && design.fitting !== 'squareElbow' && design.fitting !== 'silencer' && design.fitting !== 'roundSilencer' && <div className="grid">
                 {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
@@ -489,6 +513,29 @@ export function App() {
                       <Field key="sil.coreSheetThick" label={t('sil.coreSheetThick')} value={p.coreSheetThick} factor={1} step={0.1} suffix="mm" min={0.1} max={5} errText={t('err.number')} onChange={(v) => setParam('coreSheetThick', v)} />
                       <Field key="sil.coreDensity" label={t('sil.coreDensity')} value={p.coreDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('coreDensity', v)} />
                       <Field key="sil.insDensity" label={t('sil.insDensity')} value={p.insDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('insDensity', v)} />
+                    </div>
+                  </details>
+                </>;
+              })()}
+              {design.fitting === 'roundSilencer' && (() => {
+                const p = design.params;
+                return <>
+                  <div className="grid">
+                    <Field key="rs.D" label={t('p.rsD')} value={p.D} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('D', v)} />
+                    <Field key="rs.L" label={t('p.rsL')} value={p.L} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={20000} errText={t('err.number')} onChange={(v) => setParam('L', v)} />
+                    <Field key="rs.collar" label={t('p.rsCollar')} value={p.collar} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={1000} errText={t('err.number')} onChange={(v) => setParam('collar', v)} />
+                  </div>
+                  <label className="extras-check">
+                    <input type="checkbox" checked={p.hasPod === 1} onChange={(e) => setParam('hasPod', e.target.checked ? 1 : 0)} />
+                    <span>{t('rs.hasPod')}</span>
+                  </label>
+                  <details className="hard-dims">
+                    <summary>{t('rs.layers')}</summary>
+                    <div className="grid">
+                      <Field key="rs.perfThick" label={t('p.rsPerfThick')} value={p.perfThick} factor={1} step={0.1} suffix="mm" min={0.1} max={5} errText={t('err.number')} onChange={(v) => setParam('perfThick', v)} />
+                      <Field key="rs.openRatio" label={t('p.rsOpenRatio')} value={p.openRatio} factor={1} step={1} suffix="%" min={0} max={80} errText={t('err.number')} onChange={(v) => setParam('openRatio', v)} />
+                      <Field key="rs.woolThick" label={t('p.rsWoolThick')} value={p.woolThick} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={500} errText={t('err.number')} onChange={(v) => setParam('woolThick', v)} />
+                      <Field key="rs.woolDensity" label={t('p.rsWoolDensity')} value={p.woolDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('woolDensity', v)} />
                     </div>
                   </details>
                 </>;
@@ -710,7 +757,7 @@ export function App() {
                   errText={t('err.number')}
                   onChange={(v) => setDesign((d) => ({ ...d, density: v }))}
                 />
-                {design.fitting !== 'plenum' && (design.fitting !== 'tapRound' || design.params.flangeEnabled === 1) && <Field
+                {!noFlange && <Field
                   label={t('flange')}
                   value={design.flange}
                   factor={1}
@@ -723,7 +770,7 @@ export function App() {
                 />}
               </div>
               <p className="muted">{automaticThickness !== null ? t('thickness.auto') : t('thickness.manual')}</p>
-              {design.fitting !== 'plenum' && (design.fitting !== 'tapRound' || design.params.flangeEnabled === 1) && <p className="muted">{t('flange.note')}</p>}
+              {!noFlange && <p className="muted">{t('flange.note')}</p>}
 
             </>
           )}

@@ -50,6 +50,8 @@ export type Params = Record<string, number>;
 
 export interface FittingDef {
   id: string;
+  /** Duct family tab: rectangular (default) or round. */
+  category?: 'rect' | 'round';
   params: ParamDef[];
   /** Returns an i18n message key when the params cannot be built, else null. */
   validate(p: Params): string | null;
