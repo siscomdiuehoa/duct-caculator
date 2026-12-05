@@ -279,107 +279,335 @@ const tee: FittingDef = {
   },
 };
 
-/** Mitred Z-offset geometry. E and F measure the shortest straight edges at each end. */
-export function offsetMitre(W: number, S: number, L: number, E: number, F: number): { angle: number; mitre: number } | null {
-  const offset = Math.abs(S);
-  const available = L - E - F;
-  if (!(W > 0 && available > 0)) return null;
-  const discriminant = available * available - (2 * W - offset) * offset;
-  if (discriminant < 0) return null;
-  const halfTan = offset === 0 ? 0 : offset / (available + Math.sqrt(discriminant));
-  if (!(halfTan < 1) || available - W * halfTan <= 0) return null;
-  return { angle: 2 * Math.atan(halfTan) * 180 / Math.PI, mitre: W * halfTan };
+export type OffsetSDimKey = 'T1' | 'T2' | 'T3' | 'B1' | 'B2' | 'B3';
+
+export interface OffsetSGeometry {
+  Ay: number;
+  Az: number;
+  RcA: number;
+  RcB: number;
+  angle: number;
+  straight: number;
+  midCenterline: number;
+  centerlineA: number;
+  centerlineB: number;
+  centerlineLength: number;
+  T1: number;
+  T2: number;
+  T3: number;
+  B1: number;
+  B2: number;
+  B3: number;
+  Hc: number;
 }
 
-/** Two tangent circular bends with equal inner radius R and a straight connector. */
-export function offsetRounded(W: number, S: number, L: number, E: number, F: number, R: number): { angle: number; straight: number; centerRadius: number } | null {
-  const available = L - E - F, offset = Math.abs(S), radius = R + W / 2;
-  if (!(W > 0 && R >= 0 && available > 0 && radius > 0)) return null;
-  if (offset === 0) return { angle: 0, straight: available, centerRadius: radius };
-  const maxAngle = Math.asin(Math.min(1, available / (2 * radius)));
-  const at = (angle: number) => {
-    const straight = Math.max(0, (available - 2 * radius * Math.sin(angle)) / Math.cos(angle));
-    return 2 * radius * (1 - Math.cos(angle)) + straight * Math.sin(angle);
-  };
-  if (offset > at(maxAngle) + 1e-7) return null;
-  let lo = 0, hi = maxAngle;
-  for (let n = 0; n < 60; n++) {
-    const mid = (lo + hi) / 2;
-    if (at(mid) < offset) lo = mid; else hi = mid;
+/**
+ * Solves the S-offset (Z elevation offset) geometry matching DU_DuctLab:
+ * Mouth A (W x H) at x = 0, Mouth B (W2 x H2) at x = L, centered in Y,
+ * with bottom offset Ay = Az + (H - H2) / 2 and centre offset Az along Z.
+ * Both rounded (bendMode = 1) and mitred (bendMode = 0) share the same
+ * tangent-corner envelope T1-T3 (top) and B1-B3 (bottom).
+ */
+export function solveOffsetS(p: {
+  W: number;
+  H: number;
+  W2: number;
+  H2: number;
+  L: number;
+  R: number;
+  Az: number;
+  bendMode?: number;
+}): OffsetSGeometry | null {
+  const { W, H, W2, H2, L, R, Az, bendMode = 1 } = p;
+  if (!(W > 0 && H > 0 && W2 > 0 && H2 > 0 && L > 0 && R >= 0 && Number.isFinite(Az))) return null;
+  const Ay = Az + (H - H2) / 2;
+  const RcA = R + H / 2;
+  const RcB = R + H2 / 2;
+  const Sr = RcA + RcB;
+  const absAz = Math.abs(Az);
+  const dZT = Az + (H2 - H) / 2;
+
+  if (absAz < 1e-9) {
+    return {
+      Ay,
+      Az,
+      RcA,
+      RcB,
+      angle: 0,
+      straight: L,
+      midCenterline: L,
+      centerlineA: 0,
+      centerlineB: 0,
+      centerlineLength: L,
+      T1: 0,
+      T2: Math.hypot(L, dZT),
+      T3: 0,
+      B1: 0,
+      B2: Math.hypot(L, Ay),
+      B3: 0,
+      Hc: (H + H2) / 2,
+    };
   }
-  const angle = (lo + hi) / 2;
-  const straight = Math.max(0, (available - 2 * radius * Math.sin(angle)) / Math.cos(angle));
-  return { angle: angle * 180 / Math.PI, straight, centerRadius: radius };
+
+  const disc = L * L + absAz * absAz - 2 * Sr * absAz;
+  if (disc < -1e-7) return null;
+  const straight = Math.sqrt(Math.max(0, disc));
+  const D = Math.hypot(L, Sr - absAz);
+  if (!(D > 0) || Sr / D > 1 + 1e-9) return null;
+  const theta = Math.asin(Math.min(1, Sr / D)) - Math.atan2(Sr - absAz, L);
+  if (!(theta > 0 && theta < Math.PI / 2 - 1e-6)) return null;
+
+  const u = Math.tan(theta / 2);
+  const goingDown = Az < 0;
+  const T1 = (goingDown ? R + H : R) * u;
+  const B1 = (goingDown ? R : R + H) * u;
+  const T3 = (goingDown ? R : R + H2) * u;
+  const B3 = (goingDown ? R + H2 : R) * u;
+  if (!(L - T1 - T3 > 1e-6 && L - B1 - B3 > 1e-6)) return null;
+
+  const T2 = Math.hypot(L - T1 - T3, dZT);
+  const B2 = Math.hypot(L - B1 - B3, Ay);
+  const centerlineA = RcA * u;
+  const centerlineB = RcB * u;
+  const midCenterline = absAz / Math.sin(theta);
+  const centerlineLength = bendMode === 1 ? Sr * theta + straight : centerlineA + midCenterline + centerlineB;
+
+  // Perpendicular height between the top and bottom inclined segments at mid-span.
+  const xMid = L / 2;
+  const zTopMid = H + (dZT * (xMid - T1)) / (L - T1 - T3);
+  const zBotMid = (Ay * (xMid - B1)) / (L - B1 - B3);
+  const Hc = Math.abs(zTopMid - zBotMid) * Math.cos(theta);
+
+  return {
+    Ay,
+    Az,
+    RcA,
+    RcB,
+    angle: (theta * 180) / Math.PI,
+    straight,
+    midCenterline,
+    centerlineA,
+    centerlineB,
+    centerlineLength,
+    T1,
+    T2,
+    T3,
+    B1,
+    B2,
+    B3,
+    Hc,
+  };
+}
+
+/**
+ * Solves for the horizontal length L (X) when the user directly edits one of T1-T3 or B1-B3,
+ * keeping W, H, W2, H2, R, Ay and Az fixed.
+ */
+export function solveOffsetSLFromDim(
+  p: { W: number; H: number; W2: number; H2: number; R: number; Az: number; bendMode?: number },
+  key: OffsetSDimKey,
+  value: number,
+): number | null {
+  const { H, H2, R, Az } = p;
+  if (!Number.isFinite(value) || value < 0) return null;
+  const absAz = Math.abs(Az);
+  const Ay = Az + (H - H2) / 2;
+  const dZT = Az + (H2 - H) / 2;
+  const Sr = 2 * R + (H + H2) / 2;
+  const goingDown = Az < 0;
+
+  let nextL: number;
+  if (key === 'T1' || key === 'B1' || key === 'T3' || key === 'B3') {
+    if (absAz < 1e-9 || value <= 0) return null;
+    const rad =
+      key === 'T1'
+        ? goingDown
+          ? R + H
+          : R
+        : key === 'B1'
+          ? goingDown
+            ? R
+            : R + H
+          : key === 'T3'
+            ? goingDown
+              ? R
+              : R + H2
+            : goingDown
+              ? R + H2
+              : R;
+    if (!(rad > 0)) return null;
+    const u = value / rad;
+    if (!(u > 0 && u < 1 - 1e-6)) return null;
+    const theta = 2 * Math.atan(u);
+    nextL = Sr * u + absAz / Math.tan(theta);
+  } else {
+    const dz = key === 'T2' ? dZT : Ay;
+    if (value <= Math.abs(dz) + 1e-6) return null;
+    const dx = Math.sqrt(value * value - dz * dz);
+    if (absAz < 1e-9) {
+      nextL = dx;
+    } else {
+      const K = key === 'T2' ? 2 * R + (goingDown ? H : H2) : 2 * R + (goingDown ? H2 : H);
+      const a = absAz - 2 * (Sr - K);
+      const b = 2 * dx;
+      const c = -absAz;
+      let u: number;
+      if (Math.abs(a) < 1e-9) {
+        u = -c / b;
+      } else {
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) return null;
+        u = (-b + Math.sqrt(disc)) / (2 * a);
+      }
+      if (!(u > 0 && u < 1 - 1e-6)) return null;
+      nextL = dx + K * u;
+    }
+  }
+  if (!(nextL > 0 && nextL <= 20000)) return null;
+  return solveOffsetS({ ...p, L: nextL }) ? nextL : null;
+}
+
+/**
+ * Solves for (L, R) in mitred mode when the user enters bend angle theta (deg) and
+ * centerline straight length A at end A, keeping H, H2, Ay and Az fixed.
+ */
+export function solveOffsetSFromAngleA(
+  p: { W: number; H: number; W2: number; H2: number; Az: number },
+  angleDeg: number,
+  A: number,
+): { L: number; R: number } | null {
+  const { H, H2, Az } = p;
+  const absAz = Math.abs(Az);
+  if (!(angleDeg > 0 && angleDeg < 90 - 1e-4 && A >= 0 && absAz > 1e-6)) return null;
+  const theta = (angleDeg * Math.PI) / 180;
+  const u = Math.tan(theta / 2);
+  const RcA = A / u;
+  const rawR = RcA - H / 2;
+  if (rawR < -1e-6) return null;
+  const R = Math.max(0, rawR);
+  const RcB = R + H2 / 2;
+  const L = (RcA + RcB) * u + absAz / Math.tan(theta);
+  if (!(L > 0 && L <= 20000 && R <= 5000)) return null;
+  return solveOffsetS({ ...p, L, R, bendMode: 0 }) ? { L, R } : null;
 }
 
 const offsetS: FittingDef = {
   id: 'offsetS',
   params: [
-    named(size('W', 600), 'p.zWidth'),
-    named(size('H', 400), 'p.zDepth'),
-    { key: 'S', def: 200, min: -5000, max: 5000, step: 1, label: 'p.zOffset' },
-    named(size('L', 800, 20000), 'p.zLength'),
-    named(length('E', 50), 'p.zEntry'),
-    named(length('F', 50), 'p.zExit'),
-    count('bendMode', 0, 1, 0),
+    named(size('W', 500), 'p.zWA'),
+    named(size('H', 300), 'p.zHA'),
+    named(size('W2', 500), 'p.zWB'),
+    named(size('H2', 300), 'p.zHB'),
+    named(size('L', 850, 20000), 'p.zLength'),
     named(length('R', 160), 'p.zRadius'),
+    { key: 'Az', def: -260, min: -5000, max: 5000, step: 1, label: 'p.zAz' },
+    count('bendMode', 1, 1, 0),
   ],
   validate(p) {
     const problem = baseValidate(this.params, p);
     if (problem) return problem;
-    const solution = p.bendMode === 1 ? offsetRounded(p.W, p.S, p.L, p.E, p.F, p.R) : offsetMitre(p.W, p.S, p.L, p.E, p.F);
-    return solution ? null : 'err.zGeometry';
+    return solveOffsetS({
+      W: p.W,
+      H: p.H,
+      W2: p.W2,
+      H2: p.H2,
+      L: p.L,
+      R: p.R,
+      Az: p.Az,
+      bendMode: p.bendMode,
+    })
+      ? null
+      : 'err.zGeometry';
   },
-  build({ W, H, S, L, E = 0, F = 0, bendMode = 0, R = 160 }): Model {
-    const sign = S < 0 ? -1 : 1, offset = Math.abs(S);
-    const simpleRing = (x: number, z0: number, z1: number): Vec3[] => [
-      [x, 0, z0], [x + W, 0, z1], [x + W, H, z1], [x, H, z0],
-    ];
+  build({ W, H, W2, H2, L, R = 160, Az = -260, bendMode = 1 }): Model {
+    const sol = solveOffsetS({ W, H, W2, H2, L, R, Az, bendMode });
+    if (!sol) throw new Error('invalid Z elevation offset');
+    const { Ay, T1, T3, B1, B3 } = sol;
+    const theta = (sol.angle * Math.PI) / 180;
+    const goingDown = Az < 0;
+    const wAt = (x: number) => W + ((W2 - W) * x) / L;
+    const ring = (bot: P2, top: P2): Vec3[] => {
+      const wb = wAt(bot[0]) / 2;
+      const wt = wAt(top[0]) / 2;
+      return [
+        [bot[0], -wb, bot[1]],
+        [bot[0], wb, bot[1]],
+        [top[0], wt, top[1]],
+        [top[0], -wt, top[1]],
+      ];
+    };
+
     let sections: Vec3[][];
-    let rungs: number[];
-    if (bendMode === 1) {
-      const solution = offsetRounded(W, S, L, E, F, R);
-      if (!solution) throw new Error('invalid rounded offset');
-      const theta = solution.angle * Math.PI / 180, radius = solution.centerRadius;
-      const ring = (z: number, x: number, angle: number): Vec3[] => {
-        const dx = W / 2 * Math.cos(angle), dz = W / 2 * Math.sin(angle);
-        return [[x - dx, 0, z + dz], [x + dx, 0, z - dz], [x + dx, H, z - dz], [x - dx, H, z + dz]];
-      };
-      sections = [ring(0, W / 2, 0), ring(E, W / 2, 0)];
-      if (theta > 1e-10) {
-        for (let k = 1; k <= ARC_STEPS; k++) {
-          const a = theta * k / ARC_STEPS;
-          sections.push(ring(E + radius * Math.sin(a), W / 2 + radius * (1 - Math.cos(a)), a));
-        }
-        const z1 = E + radius * Math.sin(theta), x1 = W / 2 + radius * (1 - Math.cos(theta));
-        const z2 = z1 + solution.straight * Math.cos(theta), x2 = x1 + solution.straight * Math.sin(theta);
-        sections.push(ring(z2, x2, theta));
-        for (let k = 1; k <= ARC_STEPS; k++) {
-          const a = theta * (1 - k / ARC_STEPS);
-          sections.push(ring(z2 + radius * (Math.sin(theta) - Math.sin(a)), x2 + radius * (Math.cos(a) - Math.cos(theta)), a));
-        }
+    let wrapRungs: number[];
+    let cheekRungs: number[];
+
+    if (theta <= 1e-9) {
+      sections = [ring([0, 0], [0, H]), ring([L, Ay], [L, Ay + H2])];
+      wrapRungs = [0, 1];
+      cheekRungs = [0, 1];
+    } else if (bendMode === 1) {
+      // Rounded S-offset: Arc A (0 -> theta), straight transition, Arc B (theta -> 0).
+      sections = [];
+      for (let k = 0; k <= ARC_STEPS; k++) {
+        const a = (theta * k) / ARC_STEPS;
+        const bot: P2 = goingDown
+          ? [R * Math.sin(a), -R * (1 - Math.cos(a)) || 0]
+          : [(R + H) * Math.sin(a), (R + H) * (1 - Math.cos(a))];
+        const top: P2 = goingDown
+          ? [(R + H) * Math.sin(a), H - (R + H) * (1 - Math.cos(a))]
+          : [R * Math.sin(a), H + R * (1 - Math.cos(a))];
+        sections.push(ring(bot, top));
       }
-      sections.push(ring(L, W / 2 + offset, 0));
-      rungs = [0, 1, sections.length - 2, sections.length - 1];
+      for (let k = 0; k <= ARC_STEPS; k++) {
+        const a = theta * (1 - k / ARC_STEPS);
+        const bot: P2 = goingDown
+          ? [L - (R + H2) * Math.sin(a), Ay + (R + H2) * (1 - Math.cos(a))]
+          : [L - R * Math.sin(a), Ay - R * (1 - Math.cos(a))];
+        const top: P2 = goingDown
+          ? [L - R * Math.sin(a), Ay + H2 + R * (1 - Math.cos(a))]
+          : [L - (R + H2) * Math.sin(a), Ay + H2 - (R + H2) * (1 - Math.cos(a))];
+        sections.push(ring(bot, top));
+      }
+      const last = sections.length - 1;
+      wrapRungs = [0, ARC_STEPS, ARC_STEPS + 1, last];
+      cheekRungs = [0, last];
     } else {
-      const solution = offsetMitre(W, S, L, E, F);
-      if (!solution) throw new Error('invalid mitred offset');
-      const shift = solution.mitre;
-      sections = [simpleRing(0, 0, 0), simpleRing(0, E, E + shift), simpleRing(offset, L - F - shift, L - F), simpleRing(offset, L, L)];
-      rungs = [0, 1, 2, 3];
+      // Mitred S-offset: sharp folds along T1-T3 (top) and B1-B3 (bottom).
+      sections = [
+        ring([0, 0], [0, H]),
+        ring([B1, 0], [T1, H]),
+        ring([L - B3, Ay], [L - T3, Ay + H2]),
+        ring([L, Ay], [L, Ay + H2]),
+      ];
+      wrapRungs = [0, 1, 2, 3];
+      cheekRungs = [0, 3];
     }
-    if (sign < 0) sections = sections.map((ring) => ring.map(([x, y, z]): Vec3 => [W - x, y, z]));
-    const panels = sweep(sections, SIDES).map((panel) => ({ ...panel, rungs }));
+
+    const panels = sweep(sections, ['bottom', 'right', 'top', 'left']).map((panel, k) => ({
+      ...panel,
+      rungs: k % 2 === 0 ? wrapRungs : cheekRungs,
+    }));
+
+    const yRef = -Math.max(W, W2) / 2;
+    const minZ = Math.min(0, Ay);
     const dims: Dim[] = [
-      { a: [0, 0, 0], b: [W, 0, 0], label: 'A' },
-      { a: [0, 0, 0], b: [0, H, 0], label: 'B' },
-      { a: [0, 0, 0], b: [0, 0, L], label: 'D' },
-      { a: [0, 0, L], b: [offset, 0, L], label: 'G' },
+      { a: [0, -W / 2, H / 2], b: [0, W / 2, H / 2], label: 'W A' },
+      { a: [0, -W / 2, 0], b: [0, -W / 2, H], label: 'H A' },
+      { a: [L, -W2 / 2, Ay + H2 / 2], b: [L, W2 / 2, Ay + H2 / 2], label: 'W B' },
+      { a: [L, -W2 / 2, Ay], b: [L, -W2 / 2, Ay + H2], label: 'H B' },
+      { a: [0, yRef, minZ], b: [L, yRef, minZ], label: 'L' },
     ];
-    if (E > 0) dims.push({ a: [0, 0, 0], b: [0, 0, E], label: 'E' });
-    if (F > 0) dims.push({ a: [offset + W, 0, L - F], b: [offset + W, 0, L], label: 'F' });
-    const orientedDims = sign < 0 ? dims.map((d) => ({ ...d, a: [W - d.a[0], d.a[1], d.a[2]] as Vec3, b: [W - d.b[0], d.b[1], d.b[2]] as Vec3 })) : dims;
-    return { panels, dims: orientedDims, openings: [sections[0], sections[sections.length - 1]] };
+    if (Math.abs(Ay) > 1e-6) dims.push({ a: [0, yRef, 0], b: [0, yRef, Ay], label: 'Ay' });
+    if (Math.abs(Az) > 1e-6) dims.push({ a: [L, yRef, H / 2], b: [L, yRef, H / 2 + Az], label: 'Az' });
+    if (Math.abs(Az) > 1e-6 || Math.abs(H - H2) > 1e-6) {
+      if (T1 > 1e-6) dims.push({ a: [0, yRef, H], b: [T1, yRef, H], label: 'T1' });
+      dims.push({ a: [T1, yRef, H], b: [L - T3, yRef, Ay + H2], label: 'T2' });
+      if (T3 > 1e-6) dims.push({ a: [L - T3, yRef, Ay + H2], b: [L, yRef, Ay + H2], label: 'T3' });
+      if (B1 > 1e-6) dims.push({ a: [0, yRef, 0], b: [B1, yRef, 0], label: 'B1' });
+      dims.push({ a: [B1, yRef, 0], b: [L - B3, yRef, Ay], label: 'B2' });
+      if (B3 > 1e-6) dims.push({ a: [L - B3, yRef, Ay], b: [L, yRef, Ay], label: 'B3' });
+    }
+    return { panels, dims, openings: [sections[0], sections[sections.length - 1]] };
   },
 };
 

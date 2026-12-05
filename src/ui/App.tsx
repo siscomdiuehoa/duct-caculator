@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
-import { defaults, getFitting, offsetMitre, offsetRounded } from '../core/fittings';
+import { defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -108,6 +108,7 @@ export function App() {
     return u in UNITS ? (u as Unit) : 'mm';
   });
   const [design, setDesign] = useState<Design>(() => newDesign('elbow90'));
+  const [offsetInputMode, setOffsetInputMode] = useState<'xr' | 'angleA'>('xr');
   const [tab, setTab] = useState<Tab>('params');
   const [preset, setPreset] = useState<Preset>('iso');
   const [frame, setFrame] = useState(0);
@@ -165,10 +166,21 @@ export function App() {
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
     const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
-    const priorTap: Record<string, number> = d.fitting === 'tapRound' ? { base: 0, neck: 0, ribCount: 0 } : d.fitting === 'offsetS' ? { E: 0, F: 0 } : {};
+    const priorTap: Record<string, number> =
+      d.fitting === 'tapRound'
+        ? { base: 0, neck: 0, ribCount: 0 }
+        : d.fitting === 'offsetS'
+          ? {
+              ...(d.params.W2 === undefined && typeof d.params.W === 'number' ? { W2: d.params.W } : {}),
+              ...(d.params.H2 === undefined && typeof d.params.H === 'number' ? { H2: d.params.H } : {}),
+              ...(d.params.Az === undefined && typeof d.params.S === 'number' ? { Az: d.params.S } : {}),
+              ...(d.params.bendMode === undefined && d.params.S !== undefined ? { bendMode: 0 } : {}),
+            }
+          : {};
     const params = legacy ? { ...defaults(getFitting(d.fitting)!), ...priorTap, ...d.params } : d.params;
     const extras = newDesign(d.fitting);
     setDesign({ ...extras, ...d, params, quantity: Number.isInteger(d.quantity) && d.quantity > 0 ? d.quantity : 1, flange: Number.isFinite(d.flange) ? d.flange : DEFAULT_FLANGE });
+    setOffsetInputMode('xr');
     setPreset('iso');
     setFrame((n) => n + 1);
   };
@@ -318,8 +330,8 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
-              <div className="grid">
-                {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1))) && (design.fitting !== 'offsetS' || (p.key !== 'bendMode' && (p.key !== 'R' || design.params.bendMode === 1)))).map((p) => (
+              {design.fitting !== 'offsetS' && <div className="grid">
+                {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
                     label={t(p.label ?? `p.${p.key}`)}
@@ -333,7 +345,7 @@ export function App() {
                     onChange={(v) => setParam(p.key, v)}
                   />
                 ))}
-              </div>
+              </div>}
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
               {design.fitting === 'tapRound' && <>
                 <h2>{t('tap.alignment')}</h2>
@@ -358,14 +370,115 @@ export function App() {
                 <p className="muted">{t('tap.offsetNote')}</p>
                 <p className="muted">{t('tap.ribNote')}</p>
               </>}
-              {design.fitting === 'offsetS' && <>
-                <label className="field"><span>{t('z.mode')}</span><select style={{ width: '100%' }} value={design.params.bendMode} onChange={(e) => setParam('bendMode', Number(e.target.value))}>
-                  <option value={0}>{t('z.mitred')}</option>
-                  <option value={1}>{t('z.rounded')}</option>
-                </select></label>
-                <p className="muted">{t('z.angle')}: {(design.params.bendMode === 1 ? offsetRounded(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F, design.params.R) : offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F))?.angle.toFixed(2) ?? '—'}° · {t(design.params.bendMode === 1 ? 'z.roundedNote' : 'z.note')}</p>
-                <p className="muted">{t('z.equalEnds')}</p>
-              </>}
+              {design.fitting === 'offsetS' && (() => {
+                const p = design.params;
+                const ay = p.Az + (p.H - p.H2) / 2;
+                const sol = solveOffsetS({ W: p.W, H: p.H, W2: p.W2, H2: p.H2, L: p.L, R: p.R, Az: p.Az, bendMode: p.bendMode });
+                const isMitred = p.bendMode === 0;
+                const useAngleA = isMitred && offsetInputMode === 'angleA';
+                const hardKeys: { key: OffsetSDimKey; label: string }[] = [
+                  { key: 'T1', label: 'z.t1' },
+                  { key: 'B1', label: 'z.b1' },
+                  { key: 'T2', label: 'z.t2' },
+                  { key: 'B2', label: 'z.b2' },
+                  { key: 'T3', label: 'z.t3' },
+                  { key: 'B3', label: 'z.b3' },
+                ];
+                const onEditHard = (key: OffsetSDimKey, nextVal: number) => {
+                  const nextL = solveOffsetSLFromDim({ W: p.W, H: p.H, W2: p.W2, H2: p.H2, R: p.R, Az: p.Az, bendMode: p.bendMode }, key, nextVal);
+                  if (nextL !== null) setParam('L', nextL);
+                };
+                const onEditAngleA = (nextAngle: number, nextA: number) => {
+                  const solved = solveOffsetSFromAngleA({ W: p.W, H: p.H, W2: p.W2, H2: p.H2, Az: p.Az }, nextAngle, nextA);
+                  if (solved) setDesign((d) => ({ ...d, params: { ...d.params, L: solved.L, R: solved.R } }));
+                };
+                return <>
+                  <h3>{t('z.mouthA')}</h3>
+                  <div className="grid">
+                    <Field key="offsetS.W" label={t('p.zWA')} value={p.W} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W', v)} />
+                    <Field key="offsetS.H" label={t('p.zHA')} value={p.H} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H', v)} />
+                  </div>
+                  <h3>{t('z.mouthB')}</h3>
+                  <div className="grid">
+                    <Field key="offsetS.W2" label={t('p.zWB')} value={p.W2} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W2', v)} />
+                    <Field key="offsetS.H2" label={t('p.zHB')} value={p.H2} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H2', v)} />
+                  </div>
+                  <h3>{t('z.geometry')}</h3>
+                  <div className="grid">
+                    <label className="field"><span>{t('z.mode')}</span><select style={{ width: '100%' }} value={p.bendMode} onChange={(e) => {
+                      const nextMode = Number(e.target.value);
+                      if (nextMode === 1) setOffsetInputMode('xr');
+                      setParam('bendMode', nextMode);
+                    }}>
+                      <option value={1}>{t('z.rounded')}</option>
+                      <option value={0}>{t('z.mitred')}</option>
+                    </select></label>
+                    {isMitred && <label className="field"><span>{t('z.inputMode')}</span><select style={{ width: '100%' }} value={offsetInputMode} onChange={(e) => setOffsetInputMode(e.target.value as 'xr' | 'angleA')}>
+                      <option value="xr">{t('z.inputXR')}</option>
+                      <option value="angleA">{t('z.inputAngleA')}</option>
+                    </select></label>}
+                  </div>
+                  {useAngleA ? (
+                    <>
+                      <div className="grid">
+                        <Field key="offsetS.angle" label={t('p.zAngleInput')} value={sol?.angle ?? 0} factor={1} step={1} suffix="°" min={0.1} max={89} errText={t('err.number')} onChange={(v) => onEditAngleA(v, sol?.centerlineA ?? 0)} />
+                        <Field key="offsetS.straightA" label={t('p.zStraightA')} value={sol?.centerlineA ?? 0} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => onEditAngleA(sol?.angle ?? 15, v)} />
+                        <label className="field"><span>{t('p.zLength')}</span><div className="input"><input value={trim(p.L / factor, 2)} readOnly aria-label={t('p.zLength')} /><em>{unit}</em></div></label>
+                        <label className="field"><span>{t('p.zRadiusMitre')}</span><div className="input"><input value={trim(p.R / factor, 2)} readOnly aria-label={t('p.zRadiusMitre')} /><em>{unit}</em></div></label>
+                      </div>
+                      <p className="muted">{t('z.angleANote')}</p>
+                    </>
+                  ) : (
+                    <div className="grid">
+                      <Field key="offsetS.L" label={t('p.zLength')} value={p.L} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={20000} errText={t('err.number')} onChange={(v) => setParam('L', v)} />
+                      <Field key="offsetS.R" label={t(isMitred ? 'p.zRadiusMitre' : 'p.zRadius')} value={p.R} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('R', v)} />
+                    </div>
+                  )}
+                  <div className="grid">
+                    <Field key="offsetS.Ay" label={t('p.zAy')} value={ay} factor={factor} step={STEP[unit]} suffix={unit} min={-5000} max={5000} errText={t('err.number')} onChange={(nextAy) => {
+                      setDesign((d) => ({ ...d, params: { ...d.params, H2: d.params.H + 2 * (d.params.Az - nextAy) } }));
+                    }} />
+                    <Field key="offsetS.Az" label={t('p.zAz')} value={p.Az} factor={factor} step={STEP[unit]} suffix={unit} min={-5000} max={5000} errText={t('err.number')} onChange={(nextAz) => {
+                      setDesign((d) => {
+                        const curAy = d.params.Az + (d.params.H - d.params.H2) / 2;
+                        return { ...d, params: { ...d.params, Az: nextAz, H2: d.params.H + 2 * (nextAz - curAy) } };
+                      });
+                    }} />
+                  </div>
+                  <p className="muted">{t('z.offsetNote')}</p>
+                  <h3>{t('z.hardDims')}</h3>
+                  <div className="grid">
+                    {hardKeys.map(({ key, label }) =>
+                      useAngleA || !sol ? (
+                        <label className="field" key={`offsetS.${key}`}>
+                          <span>{t(label)}</span>
+                          <div className="input"><input value={sol ? trim(sol[key] / factor, 4) : '—'} readOnly aria-label={t(label)} /><em>{unit}</em></div>
+                        </label>
+                      ) : (
+                        <Field
+                          key={`offsetS.${key}`}
+                          label={t(label)}
+                          value={sol[key]}
+                          factor={factor}
+                          step={STEP[unit]}
+                          suffix={unit}
+                          min={0}
+                          max={20000}
+                          errText={t('err.number')}
+                          onChange={(v) => onEditHard(key, v)}
+                        />
+                      ),
+                    )}
+                  </div>
+                  {!useAngleA && <p className="muted">{t('z.hardNote')}</p>}
+                  {sol && (
+                    <p className="muted">
+                      {t('z.angle')}: {sol.angle.toFixed(2)}° · {t('z.centerline')}: {trim(sol.centerlineLength / factor, 2)} {unit} ·{' '}
+                      {isMitred ? `${t('z.hc')}: ${trim(sol.Hc / factor, 2)} ${unit}` : `${t('z.midStraight')}: ${trim(sol.straight / factor, 2)} ${unit}`}
+                    </p>
+                  )}
+                </>;
+              })()}
 
               <h2>{t('result')}</h2>
               <label className="field quantity-field">

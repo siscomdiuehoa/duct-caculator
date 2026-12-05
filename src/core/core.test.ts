@@ -211,13 +211,16 @@ describe('json and csv', () => {
     delete d.params.ribWidth;
     expect(fromJson(JSON.stringify(d)).params).toMatchObject({ base: 0, neck: 0, offsetW: 0, offsetH: 0, baseEnabled: 1, flangeEnabled: 0, ribCount: 0, ribHeight: 2, ribWidth: 6 });
   });
-  it('opens a legacy Z offset with zero straight extensions', () => {
+  it('opens a legacy Z offset saved with equal ends and S offset', () => {
     const d = JSON.parse(toJson(newDesign('offsetS')));
-    delete d.params.E;
-    delete d.params.F;
-    delete d.params.bendMode;
-    delete d.params.R;
-    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ E: 0, F: 0, bendMode: 0, R: 160 });
+    d.params = { W: 600, H: 400, S: 200, L: 850 };
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W: 600, H: 400, W2: 600, H2: 400, L: 850, R: 160, Az: 200, bendMode: 0 });
+  });
+  it('writes Z offset hard dimensions to csv', () => {
+    const csv = toCsv(newDesign('offsetS'), 'Z elevation offset');
+    expect(csv).toContain('"Ay (mm)",-260');
+    expect(csv).toContain('"T2 (mm)",788.9785');
+    expect(csv).toContain('"B2 (mm)",788.9785');
   });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');

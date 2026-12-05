@@ -1,4 +1,4 @@
-import { defaults, getFitting } from './fittings';
+import { defaults, getFitting, solveOffsetS } from './fittings';
 import { area, flangeLength, flanges } from './measure';
 import type { Params } from './types';
 
@@ -73,8 +73,20 @@ export function fromJson(text: string): Design {
   if (!f || typeof o.params !== 'object' || o.params === null) throw new Error('not a design');
   const params: Params = {};
   for (const d of f.params) {
-    const legacyField = (f.id === 'elbow90' && d.key === 'angle') || (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) || (f.id === 'tapRound' && ['base', 'neck', 'offsetW', 'offsetH', 'baseEnabled', 'flangeEnabled', 'ribCount', 'ribHeight', 'ribWidth'].includes(d.key)) || (f.id === 'offsetS' && ['E', 'F', 'bendMode', 'R'].includes(d.key));
-    const v = legacyField && o.params[d.key] === undefined ? ((f.id === 'tapRound' && ['base', 'neck', 'ribCount'].includes(d.key)) || (f.id === 'offsetS' && ['E', 'F'].includes(d.key)) ? 0 : d.def) : o.params[d.key];
+    let v = o.params[d.key];
+    if (v === undefined) {
+      if (f.id === 'elbow90' && d.key === 'angle') v = d.def;
+      else if (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) v = d.def;
+      else if (f.id === 'tapRound' && ['base', 'neck', 'offsetW', 'offsetH', 'baseEnabled', 'flangeEnabled', 'ribCount', 'ribHeight', 'ribWidth'].includes(d.key)) {
+        v = ['base', 'neck', 'ribCount'].includes(d.key) ? 0 : d.def;
+      } else if (f.id === 'offsetS') {
+        if (d.key === 'W2') v = typeof o.params.W === 'number' ? o.params.W : d.def;
+        else if (d.key === 'H2') v = typeof o.params.H === 'number' ? o.params.H : d.def;
+        else if (d.key === 'Az') v = typeof o.params.S === 'number' ? o.params.S : d.def;
+        else if (d.key === 'R') v = d.def;
+        else if (d.key === 'bendMode') v = o.params.S !== undefined ? 0 : d.def;
+      }
+    }
     if (typeof v !== 'number' || !Number.isFinite(v) || v < d.min) throw new Error('bad param');
     params[d.key] = v;
   }
@@ -97,9 +109,36 @@ export function fromJson(text: string): Design {
 export function toCsv(d: Design, name: string): string {
   const f = getFitting(d.fitting)!;
   const result = totals(d);
+  const extraOffsetRows: [string, number][] = [];
+  if (d.fitting === 'offsetS') {
+    const sol = solveOffsetS({
+      W: d.params.W,
+      H: d.params.H,
+      W2: d.params.W2,
+      H2: d.params.H2,
+      L: d.params.L,
+      R: d.params.R,
+      Az: d.params.Az,
+      bendMode: d.params.bendMode,
+    });
+    if (sol) {
+      extraOffsetRows.push(
+        ['Ay (mm)', +sol.Ay.toFixed(4)],
+        ['angle (deg)', +sol.angle.toFixed(4)],
+        ['T1 (mm)', +sol.T1.toFixed(4)],
+        ['T2 (mm)', +sol.T2.toFixed(4)],
+        ['T3 (mm)', +sol.T3.toFixed(4)],
+        ['B1 (mm)', +sol.B1.toFixed(4)],
+        ['B2 (mm)', +sol.B2.toFixed(4)],
+        ['B3 (mm)', +sol.B3.toFixed(4)],
+        ['centerline length (mm)', +sol.centerlineLength.toFixed(4)],
+      );
+    }
+  }
   const rows: [string, string | number][] = [
     ['fitting', name],
     ...f.params.map((p): [string, number] => [`${p.key} (${p.kind === 'angle' ? 'deg' : p.kind === 'count' ? 'count' : 'mm'})`, d.params[p.key]]),
+    ...extraOffsetRows,
     ['thickness (mm)', d.thickness],
     ['density (kg/m3)', d.density],
     ['quantity', d.quantity],

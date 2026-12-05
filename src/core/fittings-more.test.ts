@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
-import { FITTINGS, defaults, getFitting, offsetMitre, offsetRounded } from './fittings';
+import { FITTINGS, defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim } from './fittings';
 import { fromJson, newDesign, toJson } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
@@ -45,36 +45,89 @@ describe('every fitting', () => {
 });
 
 describe('sheet area by hand', () => {
-  it('mitred Z offset matches the CAMduct example', () => {
-    const result = offsetMitre(600, 200, 800, 50, 50)!;
-    expect(result.angle).toBeCloseTo(18.34627, 4);
-    expect(50 + result.mitre).toBeCloseTo(146.89011, 4);
+  it('S-offset default rounded mode matches DU_DuctLab geometry and area', () => {
+    const f = getFitting('offsetS')!;
+    const p = defaults(f);
+    const sol = solveOffsetS({ W: p.W, H: p.H, W2: p.W2, H2: p.H2, L: p.L, R: p.R, Az: p.Az, bendMode: 1 })!;
+    expect(sol.Ay).toBeCloseTo(-260, 6);
+    expect(sol.angle).toBeCloseTo(19.2409, 3);
+    expect(sol.straight).toBeCloseTo(683.886, 2);
+    expect(sol.centerlineLength).toBeCloseTo(892.09, 2);
+    expect(sol.T2).toBeCloseTo(788.9785, 3);
+    expect(sol.B2).toBeCloseTo(788.9785, 3);
+    expect(sol.T1).toBeCloseTo(sol.B3, 6);
+    expect(sol.B1).toBeCloseTo(sol.T3, 6);
     const model = build('offsetS');
-    expect(model.openings[0][0]).toEqual([0, 0, 0]);
-    expect(model.openings[1][0]).toEqual([200, 0, 800]);
-    expect(model.panels[0].a[1][2]).toBeCloseTo(50);
-    expect(model.panels[0].b[1][2]).toBeCloseTo(146.89011, 4);
-    expect(flangeLength(model)).toBeCloseTo(2 * 2 * (600 + 400), 6);
-    expect(area(build('offsetS', { S: 0 }))).toBeCloseTo(2 * (600 + 400) * 800, 6);
-    expect(getFitting('offsetS')!.validate({ ...defaults(getFitting('offsetS')!), L: 300 })).toBe('err.zGeometry');
+    expect(model.openings[0][0]).toEqual([0, -250, 0]);
+    expect(model.openings[1][0]).toEqual([850, -250, -260]);
+    expect(flangeLength(model)).toBeCloseTo(2 * 2 * (500 + 300), 6);
+    close(area(model), 2 * (500 + 300) * sol.centerlineLength, 0.002);
+    expect(area(build('offsetS', { Az: 0 }))).toBeCloseTo(2 * (500 + 300) * 850, 6);
+    expect(f.validate({ ...p, L: 300 })).toBe('err.zGeometry');
   });
-  it('mirrors negative offsets in both mitred and rounded modes', () => {
+  it('S-offset supports different mouths A and B with linked Ay and Az', () => {
+    const params = { W: 600, H: 400, W2: 400, H2: 300, L: 850, R: 160, Az: -260 };
+    const rounded = solveOffsetS({ ...params, bendMode: 1 })!;
+    expect(rounded.Ay).toBeCloseTo(-210, 6);
+    expect(rounded.angle).toBeCloseTo(19.4811, 3);
+    expect(rounded.straight).toBeCloseTo(664.605, 2);
+    expect(rounded.centerlineLength).toBeCloseTo(892.41, 2);
+    expect(rounded.T2).toBeCloseTo(789.786, 2);
+    expect(rounded.B2).toBeCloseTo(772.655, 2);
+
+    const mRounded = build('offsetS', { ...params, bendMode: 1 });
+    const mMitred = build('offsetS', { ...params, bendMode: 0 });
+    expect(flangeLength(mRounded)).toBeCloseTo(2 * (600 + 400) + 2 * (400 + 300), 6);
+    expect(flangeLength(mMitred)).toBeCloseTo(2 * (600 + 400) + 2 * (400 + 300), 6);
+    expect(area(mRounded)).toBeGreaterThan(1_450_000);
+    expect(area(mMitred)).toBeGreaterThan(1_450_000);
+    // Projections and DXF carry both mouths and hard dimensions.
+    const front = project(mMitred, 'front');
+    expect(front.w).toBeCloseTo(850, 5);
+    expect(front.h).toBeCloseTo(610, 5);
+    expect(front.dims.map((d) => d.label)).toEqual(expect.arrayContaining(['H A', 'H B', 'L', 'Ay', 'Az', 'T1', 'T2', 'T3', 'B1', 'B2', 'B3']));
+    const plan = project(mMitred, 'plan');
+    expect(plan.w).toBeCloseTo(850, 5);
+    expect(plan.h).toBeCloseTo(600, 5);
+    const dxf = toDxf(mMitred, 32);
+    expect(dxf).toContain('T1 ');
+    expect(dxf).toContain('B2 ');
+    expect(dxf).toContain('Ay ');
+    expect(dxf).toContain('Az ');
+  });
+  it('S-offset handles positive and negative offsets symmetrically and solves T1-T3, B1-B3 and (angle, A)', () => {
     for (const bendMode of [0, 1]) {
-      const plus = build('offsetS', { W: 300, H: 500, L: 850, E: 50, F: 50, S: 260, R: 160, bendMode });
-      const minus = build('offsetS', { W: 300, H: 500, L: 850, E: 50, F: 50, S: -260, R: 160, bendMode });
-      expect(Math.min(...minus.openings[1].map(p => p[0]))).toBeCloseTo(-260, 6);
-      expect(Math.max(...minus.openings[1].map(p => p[0]))).toBeCloseTo(40, 6);
-      expect(area(minus)).toBeCloseTo(area(plus), 5);
-      expect(flangeLength(minus)).toBeCloseTo(2 * 2 * (300 + 500), 6);
+      const down = build('offsetS', { W: 500, H: 300, W2: 500, H2: 300, L: 850, R: 160, Az: -200, bendMode });
+      const up = build('offsetS', { W: 500, H: 300, W2: 500, H2: 300, L: 850, R: 160, Az: 200, bendMode });
+      expect(area(up)).toBeCloseTo(area(down), 4);
+      const solUp = solveOffsetS({ W: 500, H: 300, W2: 500, H2: 300, L: 850, R: 160, Az: 200, bendMode })!;
+      const solDown = solveOffsetS({ W: 500, H: 300, W2: 500, H2: 300, L: 850, R: 160, Az: -200, bendMode })!;
+      expect(solUp.angle).toBeCloseTo(14.54, 2);
+      expect(solUp.T1).toBeCloseTo(solDown.B1, 6);
+      expect(solUp.B1).toBeCloseTo(solDown.T1, 6);
+      expect(solUp.T3).toBeCloseTo(solDown.B3, 6);
+      expect(solUp.B3).toBeCloseTo(solDown.T3, 6);
     }
-  });
-  it('forms tangent rounded bends of the requested inner radius', () => {
-    const result = offsetRounded(300, -260, 850, 50, 50, 160)!;
-    expect(result.centerRadius).toBe(310);
-    const angle = result.angle * Math.PI / 180;
-    expect(2 * result.centerRadius * Math.sin(angle) + result.straight * Math.cos(angle)).toBeCloseTo(750, 5);
-    expect(2 * result.centerRadius * (1 - Math.cos(angle)) + result.straight * Math.sin(angle)).toBeCloseTo(260, 5);
-    expect(offsetRounded(300, 900, 400, 50, 50, 160)).toBeNull();
+    // Two-way solve from T2 = 900 on A != B (matches DU_DuctLab Case 8a: L = 952.294, angle = 16.96 deg).
+    const base = { W: 600, H: 400, W2: 400, H2: 300, R: 160, Az: -260, bendMode: 0 };
+    const solvedL = solveOffsetSLFromDim(base, 'T2', 900)!;
+    expect(solvedL).toBeCloseTo(952.294, 2);
+    const afterT2 = solveOffsetS({ ...base, L: solvedL })!;
+    expect(afterT2.T2).toBeCloseTo(900, 4);
+    expect(afterT2.angle).toBeCloseTo(16.96, 2);
+    // Round-trip solve from T1, B1, T3, B3, B2.
+    for (const key of ['T1', 'B1', 'T3', 'B3', 'B2'] as const) {
+      const target = afterT2[key] * 1.05;
+      const nextL = solveOffsetSLFromDim(base, key, target)!;
+      expect(solveOffsetS({ ...base, L: nextL })![key]).toBeCloseTo(target, 4);
+    }
+    // Mitred mode from (angle = 30 deg, A = 100 mm) matches DU_DuctLab Case 6 (L = 650.33, R = 223.21, T2 = 520).
+    const fromAngle = solveOffsetSFromAngleA({ W: 500, H: 300, W2: 500, H2: 300, Az: -260 }, 30, 100)!;
+    expect(fromAngle.L).toBeCloseTo(650.333, 2);
+    expect(fromAngle.R).toBeCloseTo(223.205, 2);
+    const solAngle = solveOffsetS({ W: 500, H: 300, W2: 500, H2: 300, L: fromAngle.L, R: fromAngle.R, Az: -260, bendMode: 0 })!;
+    expect(solAngle.T2).toBeCloseTo(520, 4);
+    expect(solAngle.Hc).toBeCloseTo(300, 4);
   });
   it('square elbow: two L-shaped cheeks and the inner and outer wraps', () => {
     // 500 deep, 300 in the bend plane, straights 100 and 100.

@@ -241,6 +241,14 @@ select {
 .panel {
   padding: 16px;
 }
+.panel h3 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
 .row {
   display: flex;
   align-items: center;
