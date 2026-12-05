@@ -20,8 +20,8 @@ interface Props {
   failText: string;
 }
 
-/** AutoCAD colour index values: 4 cyan body, 2 yellow flanges, 3 green dimensions, 7 white edges. */
-const ACI = { body: 0x00ffff, flange: 0xffff00, dim: 0x00ff00, edge: 0xffffff };
+/** Blue-gray sheet and lighter flanges for the 3D preview; dimensions remain green. */
+const ACI = { body: 0x71879e, flange: 0xa3b9ca, dim: 0x00ff00, edge: 0xc4d9e8 };
 
 const DIRS: Record<Preset, [number, number, number]> = {
   iso: [1, -1.25, 0.8],
