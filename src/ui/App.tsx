@@ -155,6 +155,12 @@ export function App() {
     ...d,
     params: { ...d.params, [key]: v, ...(d.fitting === 'elbow90' && key === 'W' ? { R: v / 2 } : {}) },
   }));
+  const tapAlignment = (value: number, limit: number) => {
+    if (Math.abs(value) < 1e-7) return 'center';
+    if (Math.abs(value + limit) < 1e-7) return 'start';
+    if (Math.abs(value - limit) < 1e-7) return 'end';
+    return 'custom';
+  };
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
     const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
@@ -328,7 +334,28 @@ export function App() {
                 ))}
               </div>
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
-              {design.fitting === 'tapRound' && <p className="muted">{t('tap.offsetNote')}</p>}
+              {design.fitting === 'tapRound' && <>
+                <h2>{t('tap.alignment')}</h2>
+                <button type="button" onClick={() => setDesign((d) => ({ ...d, params: { ...d.params, offsetW: 0, offsetH: 0 } }))}>{t('tap.centerBoth')}</button>
+                <div className="grid">
+                  {(['offsetW', 'offsetH'] as const).map((key) => {
+                    const limit = Math.max(0, ((key === 'offsetW' ? design.params.W : design.params.H) - design.params.D) / 2);
+                    return <label className="field" key={key}>
+                      <span>{t(key === 'offsetW' ? 'tap.alignWidth' : 'tap.alignHeight')}</span>
+                      <select style={{ width: '100%' }} value={tapAlignment(design.params[key], limit)} onChange={(e) => {
+                        const v = e.target.value;
+                        if (v !== 'custom') setParam(key, v === 'start' ? -limit : v === 'end' ? limit : 0);
+                      }}>
+                        <option value="center">{t('tap.center')}</option>
+                        <option value="start">{t(key === 'offsetW' ? 'tap.left' : 'tap.bottom')}</option>
+                        <option value="end">{t(key === 'offsetW' ? 'tap.right' : 'tap.top')}</option>
+                        <option value="custom" disabled>{t('tap.custom')}</option>
+                      </select>
+                    </label>;
+                  })}
+                </div>
+                <p className="muted">{t('tap.offsetNote')}</p>
+              </>}
               {design.fitting === 'offsetS' && <p className="muted">{t('z.angle')}: {offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F)?.angle.toFixed(2) ?? '—'}° · {t('z.note')}</p>}
 
               <h2>{t('result')}</h2>

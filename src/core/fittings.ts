@@ -366,11 +366,25 @@ const tapRound: FittingDef = {
     const base = baseEnabled ? requestedBase : 0;
     // L is the total length: rectangular foot, transition, and straight round collar.
     const r = D / 2;
-    const { rect: baseLoop, circ, corners, quadrants } = rectRound(W / 2, H / 2, W, H, r);
-    const foot = baseLoop.map(([x, y]): Vec3 => [x, y, base]);
+    const { circ, quadrants } = rectRound(W / 2, H / 2, W, H, r);
     const neck = circ.map(([x, y]): Vec3 => [x + offsetW, y + offsetH, L - neckLength]);
     const end = circ.map(([x, y]): Vec3 => [x + offsetW, y + offsetH, L]);
-    const panels: Panel[] = [{ name: 'transition', a: closed(foot), b: closed(neck), rungs: corners }];
+    // Four flat side triangles connect to four fan-shaped corner surfaces.
+    const corner: P2[] = [[W, H], [0, H], [0, 0], [W, 0]];
+    const lower: Vec3[] = [];
+    const upper: Vec3[] = [];
+    const append = (p: P2, k: number) => {
+      lower.push([p[0], p[1], base]);
+      upper.push(neck[k % neck.length]);
+    };
+    append(corner[3], 0);
+    for (let q = 0; q < 4; q++) {
+      const from = quadrants[q];
+      const to = q < 3 ? quadrants[q + 1] : neck.length;
+      append(corner[q], from);
+      for (let k = from + 1; k <= to; k++) append(corner[q], k);
+    }
+    const panels: Panel[] = [{ name: 'transition', a: lower, b: upper, rungs: lower.map((_, k) => k) }];
     if (base > 0) panels.push(...sweep([rect(0, W, 0, H, 0), rect(0, W, 0, H, base)], SIDES));
     if (neckLength > 0) panels.push(collar('neck', neck, end, quadrants));
     const dims: Dim[] = [

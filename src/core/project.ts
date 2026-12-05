@@ -42,7 +42,12 @@ export const VIEWS: ViewId[] = ['front', 'side', 'plan'];
  * The overall size includes the flanges, as that is what has to fit on site.
  */
 export function project(model: Model, id: ViewId, flange = 0, size?: number): View2D {
-  const [i, j, hn, vn] = AXES[id];
+  // The tap is drawn along Z internally. These views match the fabrication
+  // reference: end-on in the side view, length horizontal in the other two.
+  const tapAxes: Record<ViewId, [number, number, string, string]> = {
+    front: [2, 1, 'Z', 'Y'], side: [0, 1, 'X', 'Y'], plan: [2, 0, 'Z', 'X'],
+  };
+  const [i, j, hn, vn] = model.projectionKind === 'square-to-round' ? tapAxes[id] : AXES[id];
   const rings = flanges(model, flange);
   const { min, max } = bounds({ ...model, panels: [...model.panels, ...rings] });
   const to2 = (p: Vec3): P2 => [p[i] - min[i], p[j] - min[j]];
@@ -69,37 +74,35 @@ export function project(model: Model, id: ViewId, flange = 0, size?: number): Vi
   let segs = outline(model.panels);
   const flangeSegs = outline(rings);
 
-  // CAM-style square-to-round elevations show the collar silhouette and the
-  // two panel division lines meeting at the centre of the projected collar.
-  // Plan remains the actual projected outline and round mouth.
-  if (model.projectionKind === 'square-to-round' && id !== 'plan') {
+  // Draw the true end outline and the two lengthwise elevations.
+  // Their radial division lines follow the fan surfaces of the 3D model.
+  if (model.projectionKind === 'square-to-round' && i === 2) {
     const transition = model.panels.find((panel) => panel.name === 'transition');
     const foot = model.openings[0];
     const rim = model.openings[1];
     if (transition && foot?.length && rim?.length) {
-      const x0 = Math.min(...foot.map((v) => v[i])) - min[i];
-      const x1 = Math.max(...foot.map((v) => v[i])) - min[i];
-      const r0 = Math.min(...rim.map((v) => v[i])) - min[i];
-      const r1 = Math.max(...rim.map((v) => v[i])) - min[i];
-      const c = (r0 + r1) / 2;
+      const lo = Math.min(...foot.map((v) => v[j])) - min[j];
+      const hi = Math.max(...foot.map((v) => v[j])) - min[j];
+      const r0 = Math.min(...rim.map((v) => v[j])) - min[j];
+      const r1 = Math.max(...rim.map((v) => v[j])) - min[j];
+      const center = (r0 + r1) / 2;
       const z0 = foot[0][2] - min[2];
       const zBase = transition.a[0][2] - min[2];
       const zShoulder = transition.b[0][2] - min[2];
       const zTop = rim[0][2] - min[2];
+      const pt = (cross: number, z: number): P2 => [z, cross];
       const drawn: [P2, P2][] = [
-        [[x0, z0], [x1, z0]],
-        [[x0, zBase], [x1, zBase]],
-        [[x0, z0], [x0, zBase]],
-        [[x1, z0], [x1, zBase]],
-        [[x0, zBase], [r0, zShoulder]],
-        [[x1, zBase], [r1, zShoulder]],
-        [[x0, zBase], [c, zShoulder]],
-        [[x1, zBase], [c, zShoulder]],
-        [[r0, zShoulder], [r1, zShoulder]],
-        [[r0, zTop], [r1, zTop]],
-        [[r0, zShoulder], [r0, zTop]],
-        [[r1, zShoulder], [r1, zTop]],
+        [pt(lo, z0), pt(hi, z0)], [pt(lo, zBase), pt(hi, zBase)],
+        [pt(lo, z0), pt(lo, zBase)], [pt(hi, z0), pt(hi, zBase)],
+        [pt(lo, zBase), pt(r0, zShoulder)], [pt(hi, zBase), pt(r1, zShoulder)],
+        [pt(r0, zShoulder), pt(r1, zShoulder)], [pt(r0, zTop), pt(r1, zTop)],
+        [pt(r0, zShoulder), pt(r0, zTop)], [pt(r1, zShoulder), pt(r1, zTop)],
       ];
+      const positions = [...new Set(rim.map((v) => Math.round((v[j] - min[j]) * 1000) / 1000))];
+      positions.forEach((v) => {
+        if (v <= center + 1e-6) drawn.push([pt(lo, zBase), pt(v, zShoulder)]);
+        if (v >= center - 1e-6) drawn.push([pt(hi, zBase), pt(v, zShoulder)]);
+      });
       segs = drawn.filter(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-6);
     }
   }
@@ -120,15 +123,14 @@ export function project(model: Model, id: ViewId, flange = 0, size?: number): Vi
     raw.push({ a, b, label: d.label, value });
   }
 
-  // The round diameter is true size in both elevations, even though its
-  // 3D dimension line is oriented along the width axis.
-  if (model.projectionKind === 'square-to-round' && id === 'side' && !seenDim.has('D')) {
+  // In the depth elevation, project the circular diameter onto that view.
+  if (model.projectionKind === 'square-to-round' && i === 2 && !seenDim.has('D')) {
     const rim = model.openings[1];
     if (rim?.length) {
-      const left = Math.min(...rim.map((v) => v[i])) - min[i];
-      const right = Math.max(...rim.map((v) => v[i])) - min[i];
-      const z = rim[0][2] - min[j];
-      raw.push({ a: [left, z], b: [right, z], label: 'D', value: right - left });
+      const lo = Math.min(...rim.map((v) => v[j])) - min[j];
+      const hi = Math.max(...rim.map((v) => v[j])) - min[j];
+      const z = rim[0][2] - min[2];
+      raw.push({ a: [z, lo], b: [z, hi], label: 'D', value: hi - lo });
     }
   }
 

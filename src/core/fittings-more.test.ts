@@ -103,28 +103,33 @@ describe('sheet area by hand', () => {
     expect(flangeLength(withFlange)).toBeCloseTo(2 * (600 + 450));
     expect(flanges(withFlange, 32)).toHaveLength(1);
   });
-  it('shows panel divisions and no centre seam on the collar in both elevations', () => {
-    for (const [id, centre] of [['front', 300], ['side', 225]] as const) {
-      const view = project(build('tapRound'), id);
-      const includes = (x0: number, z0: number, x1: number, z1: number) => view.segs.some(([a, b]) =>
-        Math.abs(a[0] - x0) < 1e-6 && Math.abs(a[1] - z0) < 1e-6 &&
-        Math.abs(b[0] - x1) < 1e-6 && Math.abs(b[1] - z1) < 1e-6);
-      expect(includes(0, 50, centre, 270)).toBe(true);
-      expect(includes(centre, 270, centre, 320)).toBe(false);
-      expect(view.dims.find(d => d.label === 'D')?.value).toBeCloseTo(315, 6);
+  it('draws end-on and lengthwise fan projections matching the reference', () => {
+    const m = build('tapRound');
+    const end = project(m, 'side');
+    expect(end.w).toBeCloseTo(600);
+    expect(end.h).toBeCloseTo(450);
+    expect(end.segs.length).toBeGreaterThan(20);
+    for (const [id, width] of [['front', 450], ['plan', 600]] as const) {
+      const view = project(m, id);
+      expect(view.w).toBeCloseTo(320);
+      expect(view.h).toBeCloseTo(width);
+      expect(view.segs.length).toBeGreaterThan(20);
+      expect(view.dims.find(d => d.label === 'D')?.value).toBeCloseTo(315, 3);
     }
   });
-  it('moves the projected collar and panel division lines with an offset', () => {
-    const view = project(build('tapRound', { offsetW: 70 }), 'front');
-    expect(view.segs.some(([a, b]) =>
-      Math.abs(a[0]) < 1e-6 && Math.abs(a[1] - 50) < 1e-6 &&
-      Math.abs(b[0] - 370) < 1e-6 && Math.abs(b[1] - 270) < 1e-6)).toBe(true);
+  it('moves the round mouth in both drawing directions', () => {
+    const m = build('tapRound', { offsetW: 70, offsetH: -40 });
+    const front = project(m, 'front');
+    const plan = project(m, 'plan');
+    const mouthMid = (d: { a: number[]; b: number[] }) => (d.a[1] + d.b[1]) / 2;
+    expect(mouthMid(front.dims.find(d => d.label === 'D')!)).toBeCloseTo(185);
+    expect(mouthMid(plan.dims.find(d => d.label === 'D')!)).toBeCloseTo(370);
   });
   it('round tap includes straight rectangular base and round collar', () => {
     const m = build('tapRound');
     expect(area({ ...m, panels: m.panels.filter(p => ['front', 'right', 'back', 'left'].includes(p.name)) })).toBeCloseTo(2 * (600 + 450) * 50, 5);
     close(area({ ...m, panels: m.panels.filter(p => p.name === 'neck') }), Math.PI * 315 * 50, 0.002);
-    expect(project(m, 'front', 32).h).toBeCloseTo(320, 6);
+    expect(project(m, 'front', 32).w).toBeCloseTo(320, 6);
     expect(getFitting('tapRound')!.validate({ ...defaults(getFitting('tapRound')!), base: 200, neck: 120 })).toBe('err.tapLengths');
   });
   it('silencer: casing plus two end plates with the mouth cut out', () => {
@@ -251,6 +256,6 @@ describe('drawing', () => {
 describe('round flange rim', () => {
   it('stays a true circle, so overall sizes come out round', () => {
     // Neither opening adds a flange to the foot or neck.
-    expect(project(build('tapRound'), 'side', 30).w).toBeCloseTo(450, 6);
+    expect(project(build('tapRound'), 'side', 30).w).toBeCloseTo(600, 6);
   });
 });
