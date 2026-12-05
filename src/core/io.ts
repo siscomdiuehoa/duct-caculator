@@ -25,7 +25,7 @@ export const DEFAULT_FLANGE = 32;
 
 /** User-selected sheet gauges, grouped by DW/144 low-pressure size ranges. */
 export function lowPressureThickness(fitting: string, params: Params): number | null {
-  if (!['straight', 'reducer', 'elbow90', 'squareElbow', 'offsetS', 'tee', 'bullhead', 'cross90', 'cross3'].includes(fitting)) return null;
+  if (!['straight', 'reducer', 'elbow90', 'squareElbow', 'angleElbow', 'offsetS', 'rectSilencer', 'tee', 'bullhead', 'cross90', 'cross3'].includes(fitting)) return null;
   const def = getFitting(fitting);
   if (!def || def.validate(params)) return null;
   const openings = def.build(params).openings.filter((opening) => opening.length === 4);
@@ -46,9 +46,10 @@ export function newDesign(fitting: string): Design {
   if (!f) throw new Error('unknown fitting');
   const params = defaults(f);
   const isRound = f.category === 'round';
-  const thickness = lowPressureThickness(fitting, params) ?? (isRound ? 0.8 : DEFAULT_THICKNESS);
+  const isNoFlange = isRound || fitting === 'plenumCT14';
+  const thickness = lowPressureThickness(fitting, params) ?? (isRound || fitting === 'plenumCT14' ? 0.8 : DEFAULT_THICKNESS);
   const density = isRound && fitting !== 'roundSilencer' ? 7930 : DEFAULT_DENSITY;
-  const flange = isRound ? 0 : DEFAULT_FLANGE;
+  const flange = isNoFlange ? 0 : DEFAULT_FLANGE;
   return { fitting, params, thickness, density, flange, quantity: 1, includeExtras: false, flangeKgPerM: 0, seamAllowanceMm: 0, seamLengthM: 0 };
 }
 
@@ -70,6 +71,20 @@ export function totals(d: Design) {
     const coreSheetThick = d.params.coreSheetThick ?? 0.4;
     const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + baffleArea * coreSheetThick) / 1000 * d.density;
     const woolWeight = sol ? sol.coreVolumeM3 * (d.params.coreDensity ?? 32) + sol.insVolumeM3 * (d.params.insDensity ?? 40) : 0;
+    return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
+  }
+  if (d.fitting === 'rectSilencer') {
+    const perfPanels = model.panels.filter((p) => p.name.startsWith('perf-'));
+    const casingPanels = model.panels.filter((p) => !p.name.startsWith('perf-'));
+    const casingArea = area({ ...model, panels: casingPanels }) / 1e6;
+    const perfArea = perfPanels.length ? area({ ...model, panels: perfPanels }) / 1e6 : 0;
+    const sheetArea = casingArea + perfArea + seamArea + flangeArea;
+    const openFrac = Math.max(0, Math.min(1, (d.params.openRatio ?? 23) / 100));
+    const perfThick = d.params.perfThick ?? 0.6;
+    const t = d.params.woolThick ?? 50;
+    const woolVolM3 = (((d.params.W + 2 * t) * (d.params.H + 2 * t) - d.params.W * d.params.H) * d.params.L) / 1e9;
+    const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + perfArea * (1 - openFrac) * perfThick) / 1000 * d.density;
+    const woolWeight = woolVolM3 * (d.params.woolDensity ?? 48);
     return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
   }
   if (d.fitting === 'roundSilencer') {
@@ -120,6 +135,7 @@ export function fromJson(text: string): Design {
         : o.params[d.key];
     if (v === undefined) {
       if (f.id === 'elbow90' && d.key === 'angle') v = d.def;
+      else if (f.id === 'reducer' && ['offsetW', 'offsetH'].includes(d.key)) v = 0;
       else if (f.id === 'squareElbow' && ['angle', 'dir', 'vanes', 'vaneThickness', 'vaneSetbackA', 'vaneSetbackB'].includes(d.key)) {
         v = d.key === 'dir' ? 1 : d.def;
       } else if (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) v = d.def;

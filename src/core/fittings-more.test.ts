@@ -26,7 +26,7 @@ describe('earcut', () => {
 
 describe('every fitting', () => {
   it('builds its defaults into a finite model with openings and labels it can draw', () => {
-    expect(FITTINGS).toHaveLength(21);
+    expect(FITTINGS).toHaveLength(24);
     for (const f of FITTINGS) {
       const p = defaults(f);
       expect(f.validate(p), f.id).toBeNull();
@@ -335,6 +335,23 @@ describe('sheet area by hand', () => {
     const cheek = W1 * R + 2 * (R * R - (PI * R * R) / 4) + 2 * xe * W2;
     const walls = 2 * H * ((PI * R) / 2 + E) + H * 2 * xe;
     close(area(build('bullhead')), 2 * cheek + walls, 0.002);
+  });
+  it('new rectangular fittings (angleElbow, rectSilencer, plenumCT14, eccentric reducer) match DU_DuctLab', () => {
+    // 1. Angle elbow (500 x 400, 45 deg, A=0, B=0) -> ~0.298 m2
+    close(area(build('angleElbow')), 2 * (500 + 400) * 400 * Math.tan((45 * Math.PI) / 360), 0.002);
+    // 2. Rectangular acoustic duct (500 x 400 x 900, wool=50) -> ~3.80 m2, weight includes perf & wool
+    const rsil = totals(newDesign('rectSilencer'));
+    close(rsil.sheetArea, 3.8, 0.01);
+    expect(rsil.weight).toBeGreaterThan(22);
+    // 3. Eccentric plenum CT14 (1195 x 410 -> 500 x 250, offsetY=55, Z=500, collar D=150)
+    const ct = build('plenumCT14');
+    expect(ct.openings).toHaveLength(3);
+    expect(project(ct, 'front')).toMatchObject({ w: 1195, h: 500 });
+    expect(area(ct)).toBeGreaterThan(1_300_000);
+    // 4. Eccentric reducer shifts outlet B cleanly
+    const red = build('reducer', { W1: 600, H1: 400, W2: 400, H2: 300, L: 500, offsetW: -100, offsetH: -50 });
+    expect(red.openings[1][0]).toEqual([0, 0, 500]);
+    expect(red.openings[1][2]).toEqual([400, 300, 500]);
   });
   it('round fittings match DU_DuctLab areas, weights and extents', () => {
     // 1. Round straight duct (D=200, L=1000) -> ~0.628 m2
