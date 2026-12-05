@@ -591,14 +591,14 @@ const offsetS: FittingDef = {
     const yRef = -Math.max(W, W2) / 2;
     const minZ = Math.min(0, Ay);
     const dims: Dim[] = [
-      { a: [0, -W / 2, H / 2], b: [0, W / 2, H / 2], label: 'W A' },
+      { a: [0, -W / 2, H], b: [0, W / 2, H], label: 'W A' },
       { a: [0, -W / 2, 0], b: [0, -W / 2, H], label: 'H A' },
-      { a: [L, -W2 / 2, Ay + H2 / 2], b: [L, W2 / 2, Ay + H2 / 2], label: 'W B' },
+      { a: [L, -W2 / 2, Ay], b: [L, W2 / 2, Ay], label: 'W B' },
       { a: [L, -W2 / 2, Ay], b: [L, -W2 / 2, Ay + H2], label: 'H B' },
       { a: [0, yRef, minZ], b: [L, yRef, minZ], label: 'L' },
     ];
     if (Math.abs(Ay) > 1e-6) dims.push({ a: [0, yRef, 0], b: [0, yRef, Ay], label: 'Ay' });
-    if (Math.abs(Az) > 1e-6) dims.push({ a: [L, yRef, H / 2], b: [L, yRef, H / 2 + Az], label: 'Az' });
+    if (Math.abs(Az) > 1e-6 && Math.abs(Az - Ay) > 1e-6) dims.push({ a: [L, yRef, H / 2], b: [L, yRef, H / 2 + Az], label: 'Az' });
     if (Math.abs(Az) > 1e-6 || Math.abs(H - H2) > 1e-6) {
       if (T1 > 1e-6) dims.push({ a: [0, yRef, H], b: [T1, yRef, H], label: 'T1' });
       dims.push({ a: [T1, yRef, H], b: [L - T3, yRef, Ay + H2], label: 'T2' });

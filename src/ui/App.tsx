@@ -18,6 +18,7 @@ interface Saved {
 
 const STEP: Record<Unit, number> = { mm: 1, cm: 1, m: 0.1, in: 1 };
 const PRESETS: Preset[] = ['iso', 'front', 'side', 'plan'];
+const HARD_DIM_LABELS = new Set(['T1', 'T2', 'T3', 'B1', 'B2', 'B3']);
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -113,6 +114,7 @@ export function App() {
   const [preset, setPreset] = useState<Preset>('iso');
   const [frame, setFrame] = useState(0);
   const [showDims, setShowDims] = useState(true);
+  const [showHardDims, setShowHardDims] = useState(false);
   const [notice, setNotice] = useState('');
   const [library, setLibrary] = useState<Saved[]>(() => {
     const v = load<unknown>('library', []);
@@ -144,6 +146,13 @@ export function App() {
     return last.current!;
   }, [design, fitting, problem]);
   const { model } = current;
+  const displayModel = useMemo(
+    () =>
+      current.design.fitting === 'offsetS' && !showHardDims
+        ? { ...model, dims: model.dims.filter((d) => !HARD_DIM_LABELS.has(d.label)) }
+        : model,
+    [current.design.fitting, model, showHardDims],
+  );
 
   const factor = UNITS[unit];
   const dimText = (label: string, mm: number) => `${label} ${trim(mm / factor, 2)}`;
@@ -189,7 +198,7 @@ export function App() {
   const exportAs = (kind: 'dxf' | 'csv') => {
     const d = current.design;
     const file = `siscom-duct-${d.fitting}`;
-    if (kind === 'dxf') download(`${file}.dxf`, toDxf(model, d.flange), 'application/dxf');
+    if (kind === 'dxf') download(`${file}.dxf`, toDxf(displayModel, d.flange), 'application/dxf');
     if (kind === 'csv') download(`${file}.csv`, toCsv(d, t(`f.${d.fitting}`)), 'text/csv');
   };
 
@@ -247,13 +256,21 @@ export function App() {
                 </button>
               ))}
             </div>
-            <label className="check">
-              <input type="checkbox" aria-label={t('dims')} checked={showDims} onChange={(e) => setShowDims(e.target.checked)} />
-              <span>{t('dims')}</span>
-            </label>
+            <div className="viewer-checks">
+              <label className="check">
+                <input type="checkbox" aria-label={t('dims')} checked={showDims} onChange={(e) => setShowDims(e.target.checked)} />
+                <span>{t('dims')}</span>
+              </label>
+              {design.fitting === 'offsetS' && showDims && (
+                <label className="check">
+                  <input type="checkbox" aria-label={t('z.showHardDims')} checked={showHardDims} onChange={(e) => setShowHardDims(e.target.checked)} />
+                  <span>{t('z.showHardDims')}</span>
+                </label>
+              )}
+            </div>
           </div>
           <Viewer3D
-            model={model}
+            model={displayModel}
             flange={flange}
             frameKey={`${current.design.fitting}:${frame}`}
             preset={preset}
@@ -446,31 +463,33 @@ export function App() {
                     }} />
                   </div>
                   <p className="muted">{t('z.offsetNote')}</p>
-                  <h3>{t('z.hardDims')}</h3>
-                  <div className="grid">
-                    {hardKeys.map(({ key, label }) =>
-                      useAngleA || !sol ? (
-                        <label className="field" key={`offsetS.${key}`}>
-                          <span>{t(label)}</span>
-                          <div className="input"><input value={sol ? trim(sol[key] / factor, 4) : '—'} readOnly aria-label={t(label)} /><em>{unit}</em></div>
-                        </label>
-                      ) : (
-                        <Field
-                          key={`offsetS.${key}`}
-                          label={t(label)}
-                          value={sol[key]}
-                          factor={factor}
-                          step={STEP[unit]}
-                          suffix={unit}
-                          min={0}
-                          max={20000}
-                          errText={t('err.number')}
-                          onChange={(v) => onEditHard(key, v)}
-                        />
-                      ),
-                    )}
-                  </div>
-                  {!useAngleA && <p className="muted">{t('z.hardNote')}</p>}
+                  <details className="hard-dims">
+                    <summary>{t('z.hardDims')}</summary>
+                    <div className="grid">
+                      {hardKeys.map(({ key, label }) =>
+                        useAngleA || !sol ? (
+                          <label className="field" key={`offsetS.${key}`}>
+                            <span>{t(label)}</span>
+                            <div className="input"><input value={sol ? trim(sol[key] / factor, 4) : '—'} readOnly aria-label={t(label)} /><em>{unit}</em></div>
+                          </label>
+                        ) : (
+                          <Field
+                            key={`offsetS.${key}`}
+                            label={t(label)}
+                            value={sol[key]}
+                            factor={factor}
+                            step={STEP[unit]}
+                            suffix={unit}
+                            min={0}
+                            max={20000}
+                            errText={t('err.number')}
+                            onChange={(v) => onEditHard(key, v)}
+                          />
+                        ),
+                      )}
+                    </div>
+                    {!useAngleA && <p className="muted">{t('z.hardNote')}</p>}
+                  </details>
                   {sol && (
                     <p className="muted">
                       {t('z.angle')}: {sol.angle.toFixed(2)}° · {t('z.centerline')}: {trim(sol.centerlineLength / factor, 2)} {unit} ·{' '}
@@ -581,7 +600,7 @@ export function App() {
         </section>
 
         <section className="views">
-          <Views2D model={model} flange={flange} title={(id) => t(`view.${id}`)} dimText={dimText} />
+          <Views2D model={displayModel} flange={flange} title={(id) => t(`view.${id}`)} dimText={dimText} />
         </section>
       </main>
     </>
