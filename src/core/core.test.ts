@@ -208,6 +208,12 @@ describe('json and csv', () => {
     delete d.params.flangeEnabled;
     expect(fromJson(JSON.stringify(d)).params).toMatchObject({ base: 0, neck: 0, offsetW: 0, offsetH: 0, baseEnabled: 1, flangeEnabled: 0 });
   });
+  it('opens a legacy Z offset with zero straight extensions', () => {
+    const d = JSON.parse(toJson(newDesign('offsetS')));
+    delete d.params.E;
+    delete d.params.F;
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ E: 0, F: 0 });
+  });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
   });

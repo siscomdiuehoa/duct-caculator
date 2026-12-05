@@ -279,26 +279,53 @@ const tee: FittingDef = {
   },
 };
 
+/** Mitred Z-offset geometry. E and F measure the shortest straight edges at each end. */
+export function offsetMitre(W: number, S: number, L: number, E: number, F: number): { angle: number; mitre: number } | null {
+  const available = L - E - F;
+  if (!(W > 0 && S >= 0 && available > 0)) return null;
+  const discriminant = available * available - (2 * W - S) * S;
+  if (discriminant < 0) return null;
+  const halfTan = S === 0 ? 0 : S / (available + Math.sqrt(discriminant));
+  if (!(halfTan < 1) || available - W * halfTan <= 0) return null;
+  return { angle: 2 * Math.atan(halfTan) * 180 / Math.PI, mitre: W * halfTan };
+}
+
 const offsetS: FittingDef = {
   id: 'offsetS',
-  params: [size('W', 400), size('H', 300), named(length('S', 200), 'p.S'), size('L', 800, 20000)],
+  params: [
+    named(size('W', 600), 'p.zWidth'),
+    named(size('H', 400), 'p.zDepth'),
+    named(length('S', 200), 'p.zOffset'),
+    named(size('L', 800, 20000), 'p.zLength'),
+    named(length('E', 50), 'p.zEntry'),
+    named(length('F', 50), 'p.zExit'),
+  ],
   validate(p) {
-    return baseValidate(this.params, p);
+    return baseValidate(this.params, p) ?? (offsetMitre(p.W, p.S, p.L, p.E, p.F) ? null : 'err.zGeometry');
   },
-  build({ W, H, S, L }): Model {
-    // The section stays level and slides S along X on a half-cosine, so both ends are square.
-    const sections = Array.from({ length: ARC_STEPS + 1 }, (_, k) => {
-      const z = (L * k) / ARC_STEPS;
-      const x = (S * (1 - Math.cos((Math.PI * k) / ARC_STEPS))) / 2;
-      return rect(x, x + W, 0, H, z);
-    });
-    const dims: Dim[] = [
-      { a: [0, 0, 0], b: [W, 0, 0], label: 'W' },
-      { a: [W, 0, 0], b: [W, H, 0], label: 'H' },
-      { a: [0, 0, 0], b: [0, 0, L], label: 'L' },
+  build({ W, H, S, L, E = 0, F = 0 }): Model {
+    const solution = offsetMitre(W, S, L, E, F);
+    if (!solution) throw new Error('invalid mitred offset');
+    const shift = solution.mitre;
+    const ring = (x: number, z0: number, z1: number): Vec3[] => [
+      [x, 0, z0], [x + W, 0, z1], [x + W, H, z1], [x, H, z0],
     ];
-    if (S > 0) dims.push({ a: [0, 0, L], b: [S, 0, L], label: 'S' });
-    return { panels: sweep(sections, SIDES), dims, openings: [sections[0], sections[ARC_STEPS]] };
+    const sections = [
+      ring(0, 0, 0),
+      ring(0, E, E + shift),
+      ring(S, L - F - shift, L - F),
+      ring(S, L, L),
+    ];
+    const panels = sweep(sections, SIDES).map((panel) => ({ ...panel, rungs: [0, 1, 2, 3] }));
+    const dims: Dim[] = [
+      { a: [0, 0, 0], b: [W, 0, 0], label: 'A' },
+      { a: [0, 0, 0], b: [0, H, 0], label: 'B' },
+      { a: [0, 0, 0], b: [0, 0, L], label: 'D' },
+      { a: [0, 0, L], b: [S, 0, L], label: 'G' },
+    ];
+    if (E > 0) dims.push({ a: [0, 0, 0], b: [0, 0, E], label: 'E' });
+    if (F > 0) dims.push({ a: [S + W, 0, L - F], b: [S + W, 0, L], label: 'F' });
+    return { panels, dims, openings: [sections[0], sections[3]] };
   },
 };
 

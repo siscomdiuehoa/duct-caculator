@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
-import { defaults, getFitting } from '../core/fittings';
+import { defaults, getFitting, offsetMitre } from '../core/fittings';
 import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -157,8 +157,8 @@ export function App() {
   }));
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
-    const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound';
-    const priorTap: Record<string, number> = d.fitting === 'tapRound' ? { base: 0, neck: 0 } : {};
+    const legacy = d.fitting === 'elbow90' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
+    const priorTap: Record<string, number> = d.fitting === 'tapRound' ? { base: 0, neck: 0 } : d.fitting === 'offsetS' ? { E: 0, F: 0 } : {};
     const params = legacy ? { ...defaults(getFitting(d.fitting)!), ...priorTap, ...d.params } : d.params;
     const extras = newDesign(d.fitting);
     setDesign({ ...extras, ...d, params, quantity: Number.isInteger(d.quantity) && d.quantity > 0 ? d.quantity : 1, flange: Number.isFinite(d.flange) ? d.flange : DEFAULT_FLANGE });
@@ -329,6 +329,7 @@ export function App() {
               </div>
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
               {design.fitting === 'tapRound' && <p className="muted">{t('tap.offsetNote')}</p>}
+              {design.fitting === 'offsetS' && <p className="muted">{t('z.angle')}: {offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F)?.angle.toFixed(2) ?? '—'}° · {t('z.note')}</p>}
 
               <h2>{t('result')}</h2>
               <label className="field quantity-field">

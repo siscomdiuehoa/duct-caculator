@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
-import { FITTINGS, defaults, getFitting } from './fittings';
+import { FITTINGS, defaults, getFitting, offsetMitre } from './fittings';
 import { fromJson, newDesign, toJson } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
@@ -45,15 +45,18 @@ describe('every fitting', () => {
 });
 
 describe('sheet area by hand', () => {
-  it('S offset: two flat cheeks W x L plus two side walls H x curve length', () => {
-    const [W, H, S, L] = [400, 300, 200, 800];
-    let curve = 0;
-    for (let i = 0, n = 20000; i < n; i++) {
-      const z = (L * (i + 0.5)) / n;
-      curve += (L / n) * Math.hypot(1, ((S * PI) / (2 * L)) * Math.sin((PI * z) / L));
-    }
-    close(area(build('offsetS')), 2 * W * L + 2 * H * curve, 0.001);
-    expect(area(build('offsetS', { S: 0 }))).toBeCloseTo(2 * (W + H) * L, 6);
+  it('mitred Z offset matches the CAMduct example', () => {
+    const result = offsetMitre(600, 200, 800, 50, 50)!;
+    expect(result.angle).toBeCloseTo(18.34627, 4);
+    expect(50 + result.mitre).toBeCloseTo(146.89011, 4);
+    const model = build('offsetS');
+    expect(model.openings[0][0]).toEqual([0, 0, 0]);
+    expect(model.openings[1][0]).toEqual([200, 0, 800]);
+    expect(model.panels[0].a[1][2]).toBeCloseTo(50);
+    expect(model.panels[0].b[1][2]).toBeCloseTo(146.89011, 4);
+    expect(flangeLength(model)).toBeCloseTo(2 * 2 * (600 + 400), 6);
+    expect(area(build('offsetS', { S: 0 }))).toBeCloseTo(2 * (600 + 400) * 800, 6);
+    expect(getFitting('offsetS')!.validate({ ...defaults(getFitting('offsetS')!), L: 300 })).toBe('err.zGeometry');
   });
   it('square elbow: two L-shaped cheeks and the inner and outer wraps', () => {
     // 500 deep, 300 in the bend plane, straights 100 and 100.
