@@ -20,8 +20,8 @@ interface Props {
   failText: string;
 }
 
-/** Blue-gray sheet and lighter flanges for the 3D preview; dimensions remain green. */
-const ACI = { body: 0x71879e, flange: 0xa3b9ca, dim: 0x00ff00, edge: 0xc4d9e8 };
+/** Lighter blue-gray sheet and flanges for the 3D preview; dimensions remain green. */
+const ACI = { body: 0x93a8bc, flange: 0xbdcddb, dim: 0x00ff00, edge: 0xdce8f2 };
 
 const DIRS: Record<Preset, [number, number, number]> = {
   iso: [1, -1.25, 0.8],
