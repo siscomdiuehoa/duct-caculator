@@ -227,6 +227,11 @@ describe('json and csv', () => {
     d.params = { W: 500, H: 300, A: 100, B: 100 };
     expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W: 500, H: 300, A: 100, B: 100, angle: 90, dir: 1, vanes: 0 });
   });
+  it('opens a legacy silencer saved with Wt and Ht', () => {
+    const d = JSON.parse(toJson(newDesign('silencer')));
+    d.params = { W: 400, H: 300, Wt: 600, Ht: 500, L: 900 };
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W: 600, H: 500, L: 900, layout: 0, midCount: 1 });
+  });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
   });

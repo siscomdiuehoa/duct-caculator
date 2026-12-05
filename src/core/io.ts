@@ -1,4 +1,4 @@
-import { defaults, getFitting, solveOffsetS } from './fittings';
+import { defaults, getFitting, solveOffsetS, solveSilencer } from './fittings';
 import { area, flangeLength, flanges } from './measure';
 import type { Params } from './types';
 
@@ -56,6 +56,18 @@ export function totals(d: Design) {
   const seamArea = d.includeExtras ? d.seamAllowanceMm / 1000 * d.seamLengthM : 0;
   const rings = d.includeExtras ? flanges(model, d.flange) : [];
   const flangeArea = rings.length ? area({ ...model, panels: rings }) / 1e6 : 0;
+  if (d.fitting === 'silencer') {
+    const sol = solveSilencer(d.params);
+    const casingPanels = model.panels.filter((p) => !p.name.startsWith('baffle-') && !p.name.startsWith('insulation-'));
+    const bafflePanels = model.panels.filter((p) => p.name.startsWith('baffle-'));
+    const casingArea = area({ ...model, panels: casingPanels }) / 1e6;
+    const baffleArea = bafflePanels.length ? area({ ...model, panels: bafflePanels }) / 1e6 : 0;
+    const sheetArea = casingArea + baffleArea + seamArea + flangeArea;
+    const coreSheetThick = d.params.coreSheetThick ?? 0.4;
+    const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + baffleArea * coreSheetThick) / 1000 * d.density;
+    const woolWeight = sol ? sol.coreVolumeM3 * (d.params.coreDensity ?? 32) + sol.insVolumeM3 * (d.params.insDensity ?? 40) : 0;
+    return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
+  }
   const vanePanels = d.fitting === 'squareElbow' && d.params.vanes > 0 ? model.panels.filter((p) => p.name.startsWith('vane-')) : [];
   const vaneArea = vanePanels.length ? area({ ...model, panels: vanePanels }) / 1e6 : 0;
   const bodyArea = area(model) / 1e6 - vaneArea;
@@ -78,7 +90,14 @@ export function fromJson(text: string): Design {
   if (!f || typeof o.params !== 'object' || o.params === null) throw new Error('not a design');
   const params: Params = {};
   for (const d of f.params) {
-    let v = o.params[d.key];
+    let v =
+      f.id === 'silencer' && o.params.layout === undefined && typeof o.params.Wt === 'number' && typeof o.params.Ht === 'number'
+        ? d.key === 'W'
+          ? o.params.Wt
+          : d.key === 'H'
+            ? o.params.Ht
+            : o.params[d.key]
+        : o.params[d.key];
     if (v === undefined) {
       if (f.id === 'elbow90' && d.key === 'angle') v = d.def;
       else if (f.id === 'squareElbow' && ['angle', 'dir', 'vanes', 'vaneThickness', 'vaneSetbackA', 'vaneSetbackB'].includes(d.key)) {
@@ -86,6 +105,8 @@ export function fromJson(text: string): Design {
       } else if (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) v = d.def;
       else if (f.id === 'tapRound' && ['base', 'neck', 'offsetW', 'offsetH', 'baseEnabled', 'flangeEnabled', 'ribCount', 'ribHeight', 'ribWidth'].includes(d.key)) {
         v = ['base', 'neck', 'ribCount'].includes(d.key) ? 0 : d.def;
+      } else if (f.id === 'silencer') {
+        v = d.def;
       } else if (f.id === 'offsetS') {
         if (d.key === 'W2') v = typeof o.params.W === 'number' ? o.params.W : d.def;
         else if (d.key === 'H2') v = typeof o.params.H === 'number' ? o.params.H : d.def;

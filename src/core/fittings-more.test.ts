@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
-import { FITTINGS, defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim } from './fittings';
+import { FITTINGS, defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer } from './fittings';
 import { fromJson, newDesign, toJson, totals } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
@@ -231,8 +231,34 @@ describe('sheet area by hand', () => {
     expect(project(m, 'front', 32).w).toBeCloseTo(320, 6);
     expect(getFitting('tapRound')!.validate({ ...defaults(getFitting('tapRound')!), base: 200, neck: 120 })).toBe('err.tapLengths');
   });
-  it('silencer: casing plus two end plates with the mouth cut out', () => {
-    expect(area(build('silencer'))).toBeCloseTo(2 * (600 + 500) * 900 + 2 * (600 * 500 - 400 * 300), 6);
+  it('silencer: casing plus beveled splitter baffles, gaps, free area and lining weight', () => {
+    const f = getFitting('silencer')!;
+    const p = defaults(f);
+    // Case 1 (default): 700x700x900, 2 side cores (100) + 1 mid (200), 25mm top/bot lining -> actualH 650, gaps 150/150.
+    const sol = solveSilencer(p)!;
+    expect(sol.baffles).toHaveLength(3);
+    expect(sol.actualH).toBe(650);
+    expect(sol.gaps).toEqual([150, 150]);
+    expect(sol.freeAreaMm2).toBeCloseTo(195_000, 4);
+    expect(sol.freeRatio * 100).toBeCloseTo(39.796, 2);
+    // Sheet area = casing (2.52 m2) + 3 beveled baffles (~4.558 m2) ≈ 7.078 m2 (matches DU_DuctLab ~7.034 m2).
+    const res = totals(newDesign('silencer'));
+    close(res.sheetArea, 7.078, 0.005);
+    expect(flangeLength(build('silencer'))).toBeCloseTo(2 * 2 * (700 + 700), 6);
+    // Case 2a (layout = 1, Chia đều): 3 mid baffles of 100 mm -> 4 gaps of 100 mm, free ratio 53.06%.
+    const solEven = solveSilencer({ ...p, layout: 1, midCount: 3, midThick: 100 })!;
+    expect(solEven.baffles).toHaveLength(3);
+    expect(solEven.gaps).toEqual([100, 100, 100, 100]);
+    expect(solEven.freeRatio * 100).toBeCloseTo(53.06, 2);
+    // Case 3 (custom leftGap = 80, 2 mid baffles of 150): gaps 80 / 60 / 60, height 500.
+    const solCustom = solveSilencer({ ...p, midCount: 2, midThick: 150, baffleLen: 750, baffleHeight: 500, leftGap: 80 })!;
+    expect(solCustom.baffles).toHaveLength(4);
+    expect(solCustom.actualH).toBe(500);
+    expect(solCustom.gaps).toEqual([80, 60, 60]);
+    // Flat ends (bevelMode = 3) with zero lining gives exact flat prism sheet area.
+    const flatNoIns = totals({ ...newDesign('silencer'), params: { ...p, bevelMode: 3, insTopBot: 0 } });
+    const wantFlat = (2 * (700 + 700) * 900 + 2 * (2 * (900 + 100) * 700 + 2 * 900 * 100) + (2 * (900 + 200) * 700 + 2 * 900 * 200)) / 1e6;
+    expect(flatNoIns.sheetArea).toBeCloseTo(wantFlat, 4);
   });
   it('plenum: four sides, top plate less the collar hole, and the collar', () => {
     const [W, L, H, D, C] = [600, 600, 300, 250, 100];
@@ -348,7 +374,7 @@ describe('drawing', () => {
     expect(getFitting('fcuBox')!.validate({ ...defaults(getFitting('fcuBox')!), nR: 2 })).toBe('err.collar');
     expect(getFitting('cross90')!.validate({ ...defaults(getFitting('cross90')!), W3: 900 })).toBe('err.crossW3');
     expect(getFitting('cross90')!.validate({ ...defaults(getFitting('cross90')!), L: 400 })).toBe('err.crossL');
-    expect(getFitting('silencer')!.validate({ ...defaults(getFitting('silencer')!), W: 600 })).toBe('err.mouth');
+    expect(getFitting('silencer')!.validate({ ...defaults(getFitting('silencer')!), midCount: 5, midThick: 200 })).toBe('err.silencer');
   });
 });
 

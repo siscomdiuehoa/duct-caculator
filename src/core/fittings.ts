@@ -781,33 +781,262 @@ const tapRect: FittingDef = {
   },
 };
 
+export interface SilencerBaffle {
+  kind: 'left' | 'mid' | 'right';
+  y0: number;
+  y1: number;
+  thickness: number;
+  x0: number;
+  x1: number;
+  length: number;
+  height: number;
+  bevelA: number;
+  bevelB: number;
+}
+
+export interface SilencerSolution {
+  clearW: number;
+  clearH: number;
+  actualH: number;
+  actualLen: number;
+  z0: number;
+  z1: number;
+  baffles: SilencerBaffle[];
+  gaps: number[];
+  freeAreaMm2: number;
+  freeRatio: number;
+  coreVolumeM3: number;
+  insVolumeM3: number;
+}
+
+/**
+ * Solves splitter-baffle silencer layout matching DU_DuctLab:
+ * Casing W (Y) x H (Z) x L (X), with top/bottom & side lining,
+ * 3 baffle layout modes, and aerodynamic beveled noses.
+ */
+export function solveSilencer(p: Params): SilencerSolution | null {
+  const {
+    W,
+    H,
+    L,
+    layout = 0,
+    midCount = 1,
+    midThick = 200,
+    baffleLen = 900,
+    baffleHeight = 0,
+    leftThick = 100,
+    rightThick = 100,
+    leftGap = 0,
+    bevelMode = 0,
+    bevelAngle = 45,
+    setbackA = 0,
+    setbackB = 0,
+    insTopBot = 25,
+    insSides = 0,
+  } = p;
+
+  if (!(W > 0 && H > 0 && L > 0)) return null;
+  const clearW = W - 2 * insSides;
+  const clearH = H - 2 * insTopBot;
+  if (!(clearW > 0 && clearH > 0)) return null;
+  const availLen = L - setbackA - setbackB;
+  if (!(availLen > 0)) return null;
+  const actualLen = Math.min(baffleLen, availLen);
+  if (!(actualLen > 0)) return null;
+  const actualH = baffleHeight > 0 ? Math.min(baffleHeight, clearH) : clearH;
+  if (!(actualH > 0)) return null;
+
+  const hasSides = layout !== 1;
+  const tL = hasSides ? leftThick : 0;
+  const tR = hasSides ? rightThick : 0;
+  const totalBaffleW = tL + tR + midCount * midThick;
+  const totalGap = clearW - totalBaffleW;
+  if (!(totalGap > 1e-6)) return null;
+
+  const gapCount = midCount + 1;
+  let gaps: number[];
+  if (layout === 0 && leftGap > 0) {
+    if (gapCount === 1) {
+      if (leftGap > totalGap + 1e-6) return null;
+      gaps = [totalGap];
+    } else {
+      const rem = totalGap - leftGap;
+      if (!(rem > 1e-6)) return null;
+      gaps = [leftGap, ...Array.from({ length: gapCount - 1 }, () => rem / (gapCount - 1))];
+    }
+  } else {
+    gaps = Array.from({ length: gapCount }, () => totalGap / gapCount);
+  }
+
+  const tanA = Math.tan((bevelAngle * Math.PI) / 180);
+  if (!(tanA > 0)) return null;
+  const hasBevA = bevelMode === 0 || bevelMode === 2;
+  const hasBevB = bevelMode === 1 || bevelMode === 2;
+  const x0 = setbackA;
+  const x1 = setbackA + actualLen;
+  const z0 = (H - actualH) / 2;
+  const z1 = z0 + actualH;
+
+  const baffles: SilencerBaffle[] = [];
+  let cursor = insSides;
+  const pushBaffle = (kind: 'left' | 'mid' | 'right', thickness: number) => {
+    if (!(thickness > 0)) return;
+    const rawBev = (kind === 'mid' ? thickness / 2 : thickness) / tanA;
+    const bevelA = hasBevA ? rawBev : 0;
+    const bevelB = hasBevB ? rawBev : 0;
+    baffles.push({ kind, y0: cursor, y1: cursor + thickness, thickness, x0, x1, length: actualLen, height: actualH, bevelA, bevelB });
+    cursor += thickness;
+  };
+
+  if (tL > 0) pushBaffle('left', tL);
+  for (let i = 0; i < midCount; i++) {
+    cursor += gaps[i];
+    pushBaffle('mid', midThick);
+  }
+  cursor += gaps[gapCount - 1];
+  if (tR > 0) pushBaffle('right', tR);
+
+  for (const b of baffles) {
+    if (b.bevelA + b.bevelB >= b.length - 1e-6) return null;
+  }
+
+  const freeAreaMm2 = clearW * clearH - totalBaffleW * actualH;
+  const freeRatio = freeAreaMm2 / (W * H);
+  const coreVolumeMm3 = baffles.reduce((sum, b) => {
+    const planArea = b.length * b.thickness - 0.5 * b.thickness * (b.bevelA + b.bevelB);
+    return sum + planArea * b.height;
+  }, 0);
+  const insVolumeMm3 = (2 * insTopBot * W + 2 * insSides * clearH) * L;
+
+  return {
+    clearW,
+    clearH,
+    actualH,
+    actualLen,
+    z0,
+    z1,
+    baffles,
+    gaps,
+    freeAreaMm2,
+    freeRatio,
+    coreVolumeM3: coreVolumeMm3 / 1e9,
+    insVolumeM3: insVolumeMm3 / 1e9,
+  };
+}
+
 const silencer: FittingDef = {
   id: 'silencer',
   params: [
-    named(size('W', 400), 'p.mouthW'),
-    named(size('H', 300), 'p.mouthH'),
-    named(size('Wt', 600), 'p.Wt'),
-    named(size('Ht', 500), 'p.Ht'),
+    size('W', 700),
+    size('H', 700),
     size('L', 900, 20000),
+    count('layout', 0, 2, 0),
+    count('midCount', 1, 20, 0),
+    size('midThick', 200),
+    size('baffleLen', 900, 20000),
+    length('baffleHeight', 0),
+    length('leftThick', 100),
+    length('rightThick', 100),
+    length('leftGap', 0),
+    count('bevelMode', 0, 3, 0),
+    { key: 'bevelAngle', def: 45, min: 10, max: 85, step: 1, kind: 'angle' },
+    length('setbackA', 0),
+    length('setbackB', 0),
+    length('insTopBot', 25, 500),
+    length('insSides', 0, 500),
+    { key: 'coreSheetThick', def: 0.4, min: 0.1, max: 5, step: 0.1 },
+    { key: 'coreDensity', def: 32, min: 0, max: 500, step: 1 },
+    { key: 'insDensity', def: 40, min: 0, max: 500, step: 1 },
   ],
   validate(p) {
-    return baseValidate(this.params, p) ?? (p.W >= p.Wt || p.H >= p.Ht ? 'err.mouth' : null);
+    const problem = baseValidate(this.params, p);
+    if (problem) return problem;
+    return solveSilencer(p) ? null : 'err.silencer';
   },
-  build({ W, H, Wt, Ht, L }): Model {
-    // Casing Wt x Ht x L along Z, with a centred W x H mouth in each end plate.
-    const x0 = (Wt - W) / 2;
-    const y0 = (Ht - H) / 2;
-    const mouth = (z: number) => rect(x0, x0 + W, y0, y0 + H, z);
-    const frame = (name: string, z: number): Panel => ({ name, a: closed(rect(0, Wt, 0, Ht, z)), b: closed(mouth(z)), rungs: [] });
-    const dims: Dim[] = [
-      { a: [0, 0, 0], b: [Wt, 0, 0], label: 'Wt' },
-      { a: [Wt, 0, 0], b: [Wt, Ht, 0], label: 'Ht' },
-      { a: [x0, y0, L], b: [x0 + W, y0, L], label: 'W' },
-      { a: [x0 + W, y0, L], b: [x0 + W, y0 + H, L], label: 'H' },
-      { a: [0, 0, 0], b: [0, 0, L], label: 'L' },
+  build(p): Model {
+    const { W, H, L, insTopBot = 25, insSides = 0 } = p;
+    const sol = solveSilencer(p);
+    if (!sol) throw new Error('invalid silencer');
+    const { z0, z1, baffles, gaps } = sol;
+
+    // Outer casing along X (0 -> L), width W along Y, height H along Z.
+    const mouth = (x: number): Vec3[] => [
+      [x, 0, 0],
+      [x, W, 0],
+      [x, W, H],
+      [x, 0, H],
     ];
+    const panels: Panel[] = sweep([mouth(0), mouth(L)], ['bottom', 'right', 'top', 'left']);
+
+    // Acoustic splitter baffles (closed prisms with optional aerodynamic bevels).
+    baffles.forEach((b, idx) => {
+      const ym = (b.y0 + b.y1) / 2;
+      const xy: P2[] = [];
+      if (b.kind === 'left') {
+        xy.push([b.x0, b.y0], [b.x1, b.y0]);
+        if (b.bevelB > 0) xy.push([b.x1 - b.bevelB, b.y1]);
+        else xy.push([b.x1, b.y1]);
+        if (b.bevelA > 0) xy.push([b.x0 + b.bevelA, b.y1]);
+        else xy.push([b.x0, b.y1]);
+      } else if (b.kind === 'right') {
+        if (b.bevelA > 0) xy.push([b.x0 + b.bevelA, b.y0]);
+        else xy.push([b.x0, b.y0]);
+        if (b.bevelB > 0) xy.push([b.x1 - b.bevelB, b.y0]);
+        else xy.push([b.x1, b.y0]);
+        xy.push([b.x1, b.y1], [b.x0, b.y1]);
+      } else {
+        if (b.bevelA > 0) xy.push([b.x0, ym], [b.x0 + b.bevelA, b.y0]);
+        else xy.push([b.x0, b.y0]);
+        if (b.bevelB > 0) xy.push([b.x1 - b.bevelB, b.y0], [b.x1, ym], [b.x1 - b.bevelB, b.y1]);
+        else xy.push([b.x1, b.y0], [b.x1, b.y1]);
+        if (b.bevelA > 0) xy.push([b.x0 + b.bevelA, b.y1]);
+        else xy.push([b.x0, b.y1]);
+      }
+      const loop = dedupe(xy);
+      const botLoop = loop.map(([x, y]): Vec3 => [x, y, z0]);
+      const topLoop = loop.map(([x, y]): Vec3 => [x, y, z1]);
+      panels.push(
+        plate(`baffle-${idx}-bot`, botLoop),
+        plate(`baffle-${idx}-top`, topLoop),
+        {
+          name: `baffle-${idx}-side`,
+          a: closed(botLoop),
+          b: closed(topLoop),
+          rungs: loop.map((_, k) => k),
+        },
+      );
+    });
+
+    // Optional casing insulation slabs (top, bottom, and sides).
+    const boxPrism = (name: string, xA: number, xB: number, yA: number, yB: number, zA: number, zB: number) => {
+      const endA: Vec3[] = [[xA, yA, zA], [xA, yB, zA], [xA, yB, zB], [xA, yA, zB]];
+      const endB: Vec3[] = [[xB, yA, zA], [xB, yB, zA], [xB, yB, zB], [xB, yA, zB]];
+      panels.push(
+        ...sweep([endA, endB], [`${name}-bot`, `${name}-r`, `${name}-top`, `${name}-l`]),
+        plate(`${name}-a`, endA),
+        plate(`${name}-b`, endB),
+      );
+    };
+    if (insTopBot > 0) {
+      boxPrism('insulation-bot', 0, L, 0, W, 0, insTopBot);
+      boxPrism('insulation-top', 0, L, 0, W, H - insTopBot, H);
+    }
+    if (insSides > 0) {
+      boxPrism('insulation-left', 0, L, 0, insSides, insTopBot, H - insTopBot);
+      boxPrism('insulation-right', 0, L, W - insSides, W, insTopBot, H - insTopBot);
+    }
+
+    const dims: Dim[] = [
+      { a: [0, 0, H], b: [0, W, H], label: 'W' },
+      { a: [0, 0, 0], b: [0, 0, H], label: 'H' },
+      { a: [0, 0, 0], b: [L, 0, 0], label: 'L' },
+    ];
+    if (gaps.length > 0) {
+      const g0Start = insSides + (baffles[0]?.kind === 'left' ? baffles[0].thickness : 0);
+      dims.push({ a: [L, g0Start, H / 2], b: [L, g0Start + gaps[0], H / 2], label: 'Khe' });
+    }
     return {
-      panels: [...sweep([rect(0, Wt, 0, Ht, 0), rect(0, Wt, 0, Ht, L)], SIDES), frame('end-in', 0), frame('end-out', L)],
+      panels,
       dims,
       openings: [mouth(0), mouth(L)],
     };

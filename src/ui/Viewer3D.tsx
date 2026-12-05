@@ -22,7 +22,18 @@ interface Props {
 }
 
 /** Lighter blue-gray sheet and flanges for the 3D preview; dimensions remain green. */
-const ACI = { body: 0x93a8bc, flange: 0xbdcddb, dim: 0x00ff00, edge: 0xdce8f2, vane: 0xe89a3c, vaneEdge: 0xffc266 };
+const ACI = {
+  body: 0x93a8bc,
+  flange: 0xbdcddb,
+  dim: 0x00ff00,
+  edge: 0xdce8f2,
+  vane: 0xe89a3c,
+  vaneEdge: 0xffc266,
+  baffle: 0x5c738a,
+  baffleEdge: 0xacc4db,
+  insulation: 0xc9bfa3,
+  insulationEdge: 0xe5dcc3,
+};
 
 const DIRS: Record<Preset, [number, number, number]> = {
   iso: [1, -1.25, 0.8],
@@ -173,9 +184,16 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
       );
     };
     const vanePanels = model.panels.filter((p) => p.name.startsWith('vane-'));
-    const bodyPanels = vanePanels.length ? model.panels.filter((p) => !p.name.startsWith('vane-')) : model.panels;
-    solid(bodyPanels, ACI.body, ACI.edge, hideShell && vanePanels.length > 0);
+    const bafflePanels = model.panels.filter((p) => p.name.startsWith('baffle-'));
+    const insPanels = model.panels.filter((p) => p.name.startsWith('insulation-'));
+    const hasInterior = vanePanels.length > 0 || bafflePanels.length > 0 || insPanels.length > 0;
+    const bodyPanels = hasInterior
+      ? model.panels.filter((p) => !p.name.startsWith('vane-') && !p.name.startsWith('baffle-') && !p.name.startsWith('insulation-'))
+      : model.panels;
+    solid(bodyPanels, ACI.body, ACI.edge, hideShell && hasInterior);
     solid(vanePanels, ACI.vane, ACI.vaneEdge);
+    solid(bafflePanels, ACI.baffle, ACI.baffleEdge);
+    solid(insPanels, ACI.insulation, ACI.insulationEdge);
     solid(flanges(model, flange), ACI.flange);
     if (showDims) {
       const shapes = dimensions(model, flange).map((x) => x.shape);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
-import { defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, type OffsetSDimKey } from '../core/fittings';
+import { defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -175,13 +175,18 @@ export function App() {
   };
   const open = (d: Design) => {
     // Library entries saved before flanges existed have no flange width.
-    const legacy = d.fitting === 'elbow90' || d.fitting === 'squareElbow' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
+    const legacy = d.fitting === 'elbow90' || d.fitting === 'squareElbow' || d.fitting === 'silencer' || d.fitting === 'plenum' || d.fitting === 'tapRound' || d.fitting === 'offsetS';
     const priorTap: Record<string, number> =
       d.fitting === 'tapRound'
         ? { base: 0, neck: 0, ribCount: 0 }
         : d.fitting === 'squareElbow'
           ? { ...(d.params.dir === undefined ? { dir: 1 } : {}) }
-          : d.fitting === 'offsetS'
+          : d.fitting === 'silencer'
+            ? {
+                ...(typeof d.params.Wt === 'number' ? { W: d.params.Wt } : {}),
+                ...(typeof d.params.Ht === 'number' ? { H: d.params.Ht } : {}),
+              }
+            : d.fitting === 'offsetS'
           ? {
               ...(d.params.W2 === undefined && typeof d.params.W === 'number' ? { W2: d.params.W } : {}),
               ...(d.params.H2 === undefined && typeof d.params.H === 'number' ? { H2: d.params.H } : {}),
@@ -270,7 +275,7 @@ export function App() {
                   <span>{t('z.showHardDims')}</span>
                 </label>
               )}
-              {design.fitting === 'squareElbow' && design.params.vanes > 0 && (
+              {((design.fitting === 'squareElbow' && design.params.vanes > 0) || design.fitting === 'silencer') && (
                 <label className="check">
                   <input type="checkbox" aria-label={t('sq.hideShell')} checked={hideShell} onChange={(e) => setHideShell(e.target.checked)} />
                   <span>{t('sq.hideShell')}</span>
@@ -284,7 +289,7 @@ export function App() {
             frameKey={`${current.design.fitting}:${frame}`}
             preset={preset}
             showDims={showDims}
-            hideShell={design.fitting === 'squareElbow' && hideShell}
+            hideShell={(design.fitting === 'squareElbow' || design.fitting === 'silencer') && hideShell}
             dimText={dimText}
             failText={t('err.webgl')}
           />
@@ -357,7 +362,7 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
-              {design.fitting !== 'offsetS' && design.fitting !== 'squareElbow' && <div className="grid">
+              {design.fitting !== 'offsetS' && design.fitting !== 'squareElbow' && design.fitting !== 'silencer' && <div className="grid">
                 {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
@@ -425,6 +430,67 @@ export function App() {
                     </div>
                     <p className="muted">{t('sq.vaneNote')} {t('sq.vaneGap')}: {trim(gap / factor, 2)} {unit}.</p>
                   </>}
+                </>;
+              })()}
+              {design.fitting === 'silencer' && (() => {
+                const p = design.params;
+                const sol = solveSilencer(p);
+                return <>
+                  <h3>{t('sil.box')}</h3>
+                  <div className="grid">
+                    <Field key="sil.W" label={t('p.W')} value={p.W} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W', v)} />
+                    <Field key="sil.H" label={t('p.H')} value={p.H} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H', v)} />
+                    <Field key="sil.L" label={t('p.L')} value={p.L} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={20000} errText={t('err.number')} onChange={(v) => setParam('L', v)} />
+                  </div>
+                  <h3>{t('sil.baffles')}</h3>
+                  <label className="field"><span>{t('sil.layout')}</span><select style={{ width: '100%' }} value={p.layout} onChange={(e) => setParam('layout', Number(e.target.value))}>
+                    <option value={0}>{t('sil.layout0')}</option>
+                    <option value={1}>{t('sil.layout1')}</option>
+                    <option value={2}>{t('sil.layout2')}</option>
+                  </select></label>
+                  <div className="grid">
+                    <Field key="sil.midCount" label={t(p.layout === 1 ? 'sil.totalCount' : 'sil.midCount')} value={p.midCount} factor={1} step={1} suffix="" min={0} max={20} errText={t('err.number')} onChange={(v) => setParam('midCount', Math.max(0, Math.min(20, Math.round(v))))} />
+                    <Field key="sil.midThick" label={t('sil.midThick')} value={p.midThick} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('midThick', v)} />
+                    <Field key="sil.baffleLen" label={t('sil.baffleLen')} value={p.baffleLen} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={20000} errText={t('err.number')} onChange={(v) => setParam('baffleLen', v)} />
+                    <Field key="sil.baffleHeight" label={t('sil.baffleHeight')} value={p.baffleHeight} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('baffleHeight', v)} />
+                    {p.layout !== 1 && <>
+                      <Field key="sil.leftThick" label={t('sil.leftThick')} value={p.leftThick} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('leftThick', v)} />
+                      <Field key="sil.rightThick" label={t('sil.rightThick')} value={p.rightThick} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('rightThick', v)} />
+                    </>}
+                    {p.layout === 0 && (
+                      <Field key="sil.leftGap" label={t('sil.leftGap')} value={p.leftGap} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('leftGap', v)} />
+                    )}
+                  </div>
+                  <p className="muted">{t('sil.baffleNote')}</p>
+                  {sol && (
+                    <p className="muted">
+                      {t('sil.summary')}: {sol.baffles.length} · {t('sil.actualH')}: {trim(sol.actualH / factor, 1)} {unit} · {t('sil.gaps')}: {sol.gaps.map((g) => trim(g / factor, 1)).join(' / ')} {unit} · {t('sil.freeArea')}: {(sol.freeRatio * 100).toFixed(1)}%
+                    </p>
+                  )}
+                  <h3>{t('sil.bevel')}</h3>
+                  <div className="grid">
+                    <label className="field"><span>{t('sil.bevelMode')}</span><select style={{ width: '100%' }} value={p.bevelMode} onChange={(e) => setParam('bevelMode', Number(e.target.value))}>
+                      <option value={0}>{t('sil.bevel0')}</option>
+                      <option value={1}>{t('sil.bevel1')}</option>
+                      <option value={2}>{t('sil.bevel2')}</option>
+                      <option value={3}>{t('sil.bevel3')}</option>
+                    </select></label>
+                    {p.bevelMode !== 3 && (
+                      <Field key="sil.bevelAngle" label={t('sil.bevelAngle')} value={p.bevelAngle} factor={1} step={1} suffix="°" min={10} max={85} errText={t('err.number')} onChange={(v) => setParam('bevelAngle', v)} />
+                    )}
+                    <Field key="sil.setbackA" label={t('sil.setbackA')} value={p.setbackA} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('setbackA', v)} />
+                    <Field key="sil.setbackB" label={t('sil.setbackB')} value={p.setbackB} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={5000} errText={t('err.number')} onChange={(v) => setParam('setbackB', v)} />
+                  </div>
+                  <details className="hard-dims">
+                    <summary>{t('sil.insulation')}</summary>
+                    <div className="grid">
+                      <Field key="sil.insTopBot" label={t('sil.insTopBot')} value={p.insTopBot} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('insTopBot', v)} />
+                      <Field key="sil.insSides" label={t('sil.insSides')} value={p.insSides} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('insSides', v)} />
+                      <Field key="sil.coreSheetThick" label={t('sil.coreSheetThick')} value={p.coreSheetThick} factor={1} step={0.1} suffix="mm" min={0.1} max={5} errText={t('err.number')} onChange={(v) => setParam('coreSheetThick', v)} />
+                      <Field key="sil.coreDensity" label={t('sil.coreDensity')} value={p.coreDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('coreDensity', v)} />
+                      <Field key="sil.insDensity" label={t('sil.insDensity')} value={p.insDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('insDensity', v)} />
+                    </div>
+                  </details>
                 </>;
               })()}
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
