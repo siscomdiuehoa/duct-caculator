@@ -153,7 +153,7 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
     gridMaterial.depthWrite = false;
     s.group.add(grid);
     const flat = (pts: number[][]) => new THREE.Float32BufferAttribute(pts.flat(), 3);
-    const solid = (panels: Panel[], color: number, edgeColor = ACI.edge, wireOnly = false) => {
+    const solid = (panels: Panel[], color: number, edgeColor = ACI.edge, wireOnly = false, offset = 1) => {
       if (!panels.length) return;
       if (!wireOnly) {
         const skin = new THREE.BufferGeometry();
@@ -168,8 +168,8 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
               roughness: 0.7,
               side: THREE.DoubleSide,
               polygonOffset: true,
-              polygonOffsetFactor: 1,
-              polygonOffsetUnits: 1,
+              polygonOffsetFactor: offset,
+              polygonOffsetUnits: offset,
             }),
           ),
         );
@@ -179,7 +179,7 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
       s.group.add(
         new THREE.LineSegments(
           wire,
-          new THREE.LineBasicMaterial({ color: edgeColor, transparent: wireOnly, opacity: wireOnly ? 0.45 : 1 }),
+          new THREE.LineBasicMaterial({ color: edgeColor, transparent: wireOnly, opacity: wireOnly ? 0.35 : 1 }),
         ),
       );
     };
@@ -190,11 +190,11 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
     const bodyPanels = hasInterior
       ? model.panels.filter((p) => !p.name.startsWith('vane-') && !p.name.startsWith('baffle-') && !p.name.startsWith('insulation-'))
       : model.panels;
-    solid(bodyPanels, ACI.body, ACI.edge, hideShell && hasInterior);
-    solid(vanePanels, ACI.vane, ACI.vaneEdge);
-    solid(bafflePanels, ACI.baffle, ACI.baffleEdge);
-    solid(insPanels, ACI.insulation, ACI.insulationEdge);
-    solid(flanges(model, flange), ACI.flange);
+    solid(bodyPanels, ACI.body, ACI.edge, hideShell && hasInterior, 1);
+    solid(vanePanels, ACI.vane, ACI.vaneEdge, false, 2);
+    solid(bafflePanels, ACI.baffle, ACI.baffleEdge, false, 3);
+    if (!hideShell) solid(insPanels, ACI.insulation, ACI.insulationEdge, false, 2);
+    solid(flanges(model, flange), ACI.flange, ACI.edge, false, 1);
     if (showDims) {
       const shapes = dimensions(model, flange).map((x) => x.shape);
       const dim = new THREE.BufferGeometry();
