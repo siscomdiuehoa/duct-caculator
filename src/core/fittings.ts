@@ -358,6 +358,7 @@ const tapRound: FittingDef = {
       panels,
       dims,
       openings: [rect(0, W, 0, H, 0), end],
+      projectionKind: 'square-to-round',
       bare: flangeEnabled ? [1] : [0, 1],
     };
   },

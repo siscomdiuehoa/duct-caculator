@@ -24,6 +24,8 @@ export interface Dim {
 }
 
 export interface Model {
+  /** Optional drawing convention for a fitting's orthographic views. */
+  projectionKind?: 'square-to-round';
   panels: Panel[];
   dims: Dim[];
   /** Open ends, each as four corners in loop order; a flange frames each one. */

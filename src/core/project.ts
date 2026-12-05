@@ -66,8 +66,43 @@ export function project(model: Model, id: ViewId, flange = 0, size?: number): Vi
     }
     return out;
   };
-  const segs = outline(model.panels);
+  let segs = outline(model.panels);
   const flangeSegs = outline(rings);
+
+  // CAM-style square-to-round elevations show the collar silhouette and the
+  // two panel division lines meeting at the centre of the projected collar.
+  // Plan remains the actual projected outline and round mouth.
+  if (model.projectionKind === 'square-to-round' && id !== 'plan') {
+    const transition = model.panels.find((panel) => panel.name === 'transition');
+    const foot = model.openings[0];
+    const rim = model.openings[1];
+    if (transition && foot?.length && rim?.length) {
+      const x0 = Math.min(...foot.map((v) => v[i])) - min[i];
+      const x1 = Math.max(...foot.map((v) => v[i])) - min[i];
+      const r0 = Math.min(...rim.map((v) => v[i])) - min[i];
+      const r1 = Math.max(...rim.map((v) => v[i])) - min[i];
+      const c = (r0 + r1) / 2;
+      const z0 = foot[0][2] - min[2];
+      const zBase = transition.a[0][2] - min[2];
+      const zShoulder = transition.b[0][2] - min[2];
+      const zTop = rim[0][2] - min[2];
+      const drawn: [P2, P2][] = [
+        [[x0, z0], [x1, z0]],
+        [[x0, zBase], [x1, zBase]],
+        [[x0, z0], [x0, zBase]],
+        [[x1, z0], [x1, zBase]],
+        [[x0, zBase], [r0, zShoulder]],
+        [[x1, zBase], [r1, zShoulder]],
+        [[x0, zBase], [c, zShoulder]],
+        [[x1, zBase], [c, zShoulder]],
+        [[r0, zShoulder], [r1, zShoulder]],
+        [[r0, zTop], [r1, zTop]],
+        [[r0, zShoulder], [r0, zTop]],
+        [[r1, zShoulder], [r1, zTop]],
+      ];
+      segs = drawn.filter(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-6);
+    }
+  }
 
   const raw: Omit<Dim2D, 'shape'>[] = [
     { a: [0, 0], b: [w, 0], label: hn, value: w, extent: 'h' },
@@ -83,6 +118,18 @@ export function project(model: Model, id: ViewId, flange = 0, size?: number): Vi
     if (seenDim.has(d.label)) continue;
     seenDim.add(d.label);
     raw.push({ a, b, label: d.label, value });
+  }
+
+  // The round diameter is true size in both elevations, even though its
+  // 3D dimension line is oriented along the width axis.
+  if (model.projectionKind === 'square-to-round' && id === 'side' && !seenDim.has('D')) {
+    const rim = model.openings[1];
+    if (rim?.length) {
+      const left = Math.min(...rim.map((v) => v[i])) - min[i];
+      const right = Math.max(...rim.map((v) => v[i])) - min[i];
+      const z = rim[0][2] - min[j];
+      raw.push({ a: [left, z], b: [right, z], label: 'D', value: right - left });
+    }
   }
 
   // An overall size that a named dimension already gives is not repeated.

@@ -100,6 +100,23 @@ describe('sheet area by hand', () => {
     expect(flangeLength(withFlange)).toBeCloseTo(2 * (600 + 450));
     expect(flanges(withFlange, 32)).toHaveLength(1);
   });
+  it('shows panel divisions and no centre seam on the collar in both elevations', () => {
+    for (const [id, centre] of [['front', 300], ['side', 225]] as const) {
+      const view = project(build('tapRound'), id);
+      const includes = (x0: number, z0: number, x1: number, z1: number) => view.segs.some(([a, b]) =>
+        Math.abs(a[0] - x0) < 1e-6 && Math.abs(a[1] - z0) < 1e-6 &&
+        Math.abs(b[0] - x1) < 1e-6 && Math.abs(b[1] - z1) < 1e-6);
+      expect(includes(0, 50, centre, 270)).toBe(true);
+      expect(includes(centre, 270, centre, 320)).toBe(false);
+      expect(view.dims.find(d => d.label === 'D')?.value).toBeCloseTo(315, 6);
+    }
+  });
+  it('moves the projected collar and panel division lines with an offset', () => {
+    const view = project(build('tapRound', { offsetW: 70 }), 'front');
+    expect(view.segs.some(([a, b]) =>
+      Math.abs(a[0]) < 1e-6 && Math.abs(a[1] - 50) < 1e-6 &&
+      Math.abs(b[0] - 370) < 1e-6 && Math.abs(b[1] - 270) < 1e-6)).toBe(true);
+  });
   it('round tap includes straight rectangular base and round collar', () => {
     const m = build('tapRound');
     expect(area({ ...m, panels: m.panels.filter(p => ['front', 'right', 'back', 'left'].includes(p.name)) })).toBeCloseTo(2 * (600 + 450) * 50, 5);
