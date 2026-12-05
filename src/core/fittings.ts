@@ -281,13 +281,35 @@ const tee: FittingDef = {
 
 /** Mitred Z-offset geometry. E and F measure the shortest straight edges at each end. */
 export function offsetMitre(W: number, S: number, L: number, E: number, F: number): { angle: number; mitre: number } | null {
+  const offset = Math.abs(S);
   const available = L - E - F;
-  if (!(W > 0 && S >= 0 && available > 0)) return null;
-  const discriminant = available * available - (2 * W - S) * S;
+  if (!(W > 0 && available > 0)) return null;
+  const discriminant = available * available - (2 * W - offset) * offset;
   if (discriminant < 0) return null;
-  const halfTan = S === 0 ? 0 : S / (available + Math.sqrt(discriminant));
+  const halfTan = offset === 0 ? 0 : offset / (available + Math.sqrt(discriminant));
   if (!(halfTan < 1) || available - W * halfTan <= 0) return null;
   return { angle: 2 * Math.atan(halfTan) * 180 / Math.PI, mitre: W * halfTan };
+}
+
+/** Two tangent circular bends with equal inner radius R and a straight connector. */
+export function offsetRounded(W: number, S: number, L: number, E: number, F: number, R: number): { angle: number; straight: number; centerRadius: number } | null {
+  const available = L - E - F, offset = Math.abs(S), radius = R + W / 2;
+  if (!(W > 0 && R >= 0 && available > 0 && radius > 0)) return null;
+  if (offset === 0) return { angle: 0, straight: available, centerRadius: radius };
+  const maxAngle = Math.asin(Math.min(1, available / (2 * radius)));
+  const at = (angle: number) => {
+    const straight = Math.max(0, (available - 2 * radius * Math.sin(angle)) / Math.cos(angle));
+    return 2 * radius * (1 - Math.cos(angle)) + straight * Math.sin(angle);
+  };
+  if (offset > at(maxAngle) + 1e-7) return null;
+  let lo = 0, hi = maxAngle;
+  for (let n = 0; n < 60; n++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid) < offset) lo = mid; else hi = mid;
+  }
+  const angle = (lo + hi) / 2;
+  const straight = Math.max(0, (available - 2 * radius * Math.sin(angle)) / Math.cos(angle));
+  return { angle: angle * 180 / Math.PI, straight, centerRadius: radius };
 }
 
 const offsetS: FittingDef = {
@@ -295,37 +317,69 @@ const offsetS: FittingDef = {
   params: [
     named(size('W', 600), 'p.zWidth'),
     named(size('H', 400), 'p.zDepth'),
-    named(length('S', 200), 'p.zOffset'),
+    { key: 'S', def: 200, min: -5000, max: 5000, step: 1, label: 'p.zOffset' },
     named(size('L', 800, 20000), 'p.zLength'),
     named(length('E', 50), 'p.zEntry'),
     named(length('F', 50), 'p.zExit'),
+    count('bendMode', 0, 1, 0),
+    named(length('R', 160), 'p.zRadius'),
   ],
   validate(p) {
-    return baseValidate(this.params, p) ?? (offsetMitre(p.W, p.S, p.L, p.E, p.F) ? null : 'err.zGeometry');
+    const problem = baseValidate(this.params, p);
+    if (problem) return problem;
+    const solution = p.bendMode === 1 ? offsetRounded(p.W, p.S, p.L, p.E, p.F, p.R) : offsetMitre(p.W, p.S, p.L, p.E, p.F);
+    return solution ? null : 'err.zGeometry';
   },
-  build({ W, H, S, L, E = 0, F = 0 }): Model {
-    const solution = offsetMitre(W, S, L, E, F);
-    if (!solution) throw new Error('invalid mitred offset');
-    const shift = solution.mitre;
-    const ring = (x: number, z0: number, z1: number): Vec3[] => [
+  build({ W, H, S, L, E = 0, F = 0, bendMode = 0, R = 160 }): Model {
+    const sign = S < 0 ? -1 : 1, offset = Math.abs(S);
+    const simpleRing = (x: number, z0: number, z1: number): Vec3[] => [
       [x, 0, z0], [x + W, 0, z1], [x + W, H, z1], [x, H, z0],
     ];
-    const sections = [
-      ring(0, 0, 0),
-      ring(0, E, E + shift),
-      ring(S, L - F - shift, L - F),
-      ring(S, L, L),
-    ];
-    const panels = sweep(sections, SIDES).map((panel) => ({ ...panel, rungs: [0, 1, 2, 3] }));
+    let sections: Vec3[][];
+    let rungs: number[];
+    if (bendMode === 1) {
+      const solution = offsetRounded(W, S, L, E, F, R);
+      if (!solution) throw new Error('invalid rounded offset');
+      const theta = solution.angle * Math.PI / 180, radius = solution.centerRadius;
+      const ring = (z: number, x: number, angle: number): Vec3[] => {
+        const dx = W / 2 * Math.cos(angle), dz = W / 2 * Math.sin(angle);
+        return [[x - dx, 0, z + dz], [x + dx, 0, z - dz], [x + dx, H, z - dz], [x - dx, H, z + dz]];
+      };
+      sections = [ring(0, W / 2, 0), ring(E, W / 2, 0)];
+      if (theta > 1e-10) {
+        for (let k = 1; k <= ARC_STEPS; k++) {
+          const a = theta * k / ARC_STEPS;
+          sections.push(ring(E + radius * Math.sin(a), W / 2 + radius * (1 - Math.cos(a)), a));
+        }
+        const z1 = E + radius * Math.sin(theta), x1 = W / 2 + radius * (1 - Math.cos(theta));
+        const z2 = z1 + solution.straight * Math.cos(theta), x2 = x1 + solution.straight * Math.sin(theta);
+        sections.push(ring(z2, x2, theta));
+        for (let k = 1; k <= ARC_STEPS; k++) {
+          const a = theta * (1 - k / ARC_STEPS);
+          sections.push(ring(z2 + radius * (Math.sin(theta) - Math.sin(a)), x2 + radius * (Math.cos(a) - Math.cos(theta)), a));
+        }
+      }
+      sections.push(ring(L, W / 2 + offset, 0));
+      rungs = [0, 1, sections.length - 2, sections.length - 1];
+    } else {
+      const solution = offsetMitre(W, S, L, E, F);
+      if (!solution) throw new Error('invalid mitred offset');
+      const shift = solution.mitre;
+      sections = [simpleRing(0, 0, 0), simpleRing(0, E, E + shift), simpleRing(offset, L - F - shift, L - F), simpleRing(offset, L, L)];
+      rungs = [0, 1, 2, 3];
+    }
+    if (sign < 0) sections = sections.map((ring) => ring.map(([x, y, z]): Vec3 => [W - x, y, z]));
+    const panels = sweep(sections, SIDES).map((panel) => ({ ...panel, rungs }));
     const dims: Dim[] = [
       { a: [0, 0, 0], b: [W, 0, 0], label: 'A' },
       { a: [0, 0, 0], b: [0, H, 0], label: 'B' },
       { a: [0, 0, 0], b: [0, 0, L], label: 'D' },
-      { a: [0, 0, L], b: [S, 0, L], label: 'G' },
+      { a: [0, 0, L], b: [offset, 0, L], label: 'G' },
     ];
     if (E > 0) dims.push({ a: [0, 0, 0], b: [0, 0, E], label: 'E' });
-    if (F > 0) dims.push({ a: [S + W, 0, L - F], b: [S + W, 0, L], label: 'F' });
-    return { panels, dims, openings: [sections[0], sections[3]] };
+    if (F > 0) dims.push({ a: [offset + W, 0, L - F], b: [offset + W, 0, L], label: 'F' });
+    const orientedDims = sign < 0 ? dims.map((d) => ({ ...d, a: [W - d.a[0], d.a[1], d.a[2]] as Vec3, b: [W - d.b[0], d.b[1], d.b[2]] as Vec3 })) : dims;
+    return { panels, dims: orientedDims, openings: [sections[0], sections[sections.length - 1]] };
   },
 };
 

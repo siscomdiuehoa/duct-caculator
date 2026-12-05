@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
-import { FITTINGS, defaults, getFitting, offsetMitre } from './fittings';
+import { FITTINGS, defaults, getFitting, offsetMitre, offsetRounded } from './fittings';
 import { fromJson, newDesign, toJson } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
@@ -57,6 +57,24 @@ describe('sheet area by hand', () => {
     expect(flangeLength(model)).toBeCloseTo(2 * 2 * (600 + 400), 6);
     expect(area(build('offsetS', { S: 0 }))).toBeCloseTo(2 * (600 + 400) * 800, 6);
     expect(getFitting('offsetS')!.validate({ ...defaults(getFitting('offsetS')!), L: 300 })).toBe('err.zGeometry');
+  });
+  it('mirrors negative offsets in both mitred and rounded modes', () => {
+    for (const bendMode of [0, 1]) {
+      const plus = build('offsetS', { W: 300, H: 500, L: 850, E: 50, F: 50, S: 260, R: 160, bendMode });
+      const minus = build('offsetS', { W: 300, H: 500, L: 850, E: 50, F: 50, S: -260, R: 160, bendMode });
+      expect(Math.min(...minus.openings[1].map(p => p[0]))).toBeCloseTo(-260, 6);
+      expect(Math.max(...minus.openings[1].map(p => p[0]))).toBeCloseTo(40, 6);
+      expect(area(minus)).toBeCloseTo(area(plus), 5);
+      expect(flangeLength(minus)).toBeCloseTo(2 * 2 * (300 + 500), 6);
+    }
+  });
+  it('forms tangent rounded bends of the requested inner radius', () => {
+    const result = offsetRounded(300, -260, 850, 50, 50, 160)!;
+    expect(result.centerRadius).toBe(310);
+    const angle = result.angle * Math.PI / 180;
+    expect(2 * result.centerRadius * Math.sin(angle) + result.straight * Math.cos(angle)).toBeCloseTo(750, 5);
+    expect(2 * result.centerRadius * (1 - Math.cos(angle)) + result.straight * Math.sin(angle)).toBeCloseTo(260, 5);
+    expect(offsetRounded(300, 900, 400, 50, 50, 160)).toBeNull();
   });
   it('square elbow: two L-shaped cheeks and the inner and outer wraps', () => {
     // 500 deep, 300 in the bend plane, straights 100 and 100.

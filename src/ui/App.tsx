@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
-import { defaults, getFitting, offsetMitre } from '../core/fittings';
+import { defaults, getFitting, offsetMitre, offsetRounded } from '../core/fittings';
 import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -319,7 +319,7 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
               <div className="grid">
-                {fitting.params.filter((p) => design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1))).map((p) => (
+                {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1))) && (design.fitting !== 'offsetS' || (p.key !== 'bendMode' && (p.key !== 'R' || design.params.bendMode === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
                     label={t(p.label ?? `p.${p.key}`)}
@@ -358,7 +358,14 @@ export function App() {
                 <p className="muted">{t('tap.offsetNote')}</p>
                 <p className="muted">{t('tap.ribNote')}</p>
               </>}
-              {design.fitting === 'offsetS' && <p className="muted">{t('z.angle')}: {offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F)?.angle.toFixed(2) ?? '—'}° · {t('z.note')}</p>}
+              {design.fitting === 'offsetS' && <>
+                <label className="field"><span>{t('z.mode')}</span><select style={{ width: '100%' }} value={design.params.bendMode} onChange={(e) => setParam('bendMode', Number(e.target.value))}>
+                  <option value={0}>{t('z.mitred')}</option>
+                  <option value={1}>{t('z.rounded')}</option>
+                </select></label>
+                <p className="muted">{t('z.angle')}: {(design.params.bendMode === 1 ? offsetRounded(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F, design.params.R) : offsetMitre(design.params.W, design.params.S, design.params.L, design.params.E, design.params.F))?.angle.toFixed(2) ?? '—'}° · {t(design.params.bendMode === 1 ? 'z.roundedNote' : 'z.note')}</p>
+                <p className="muted">{t('z.equalEnds')}</p>
+              </>}
 
               <h2>{t('result')}</h2>
               <label className="field quantity-field">

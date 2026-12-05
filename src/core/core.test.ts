@@ -215,7 +215,9 @@ describe('json and csv', () => {
     const d = JSON.parse(toJson(newDesign('offsetS')));
     delete d.params.E;
     delete d.params.F;
-    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ E: 0, F: 0 });
+    delete d.params.bendMode;
+    delete d.params.R;
+    expect(fromJson(JSON.stringify(d)).params).toMatchObject({ E: 0, F: 0, bendMode: 0, R: 160 });
   });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
