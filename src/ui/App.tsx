@@ -398,22 +398,23 @@ export function App() {
                   <p className="muted">{t('sq.straightsNote')}</p>
                   <h3>{t('sq.vanes')}</h3>
                   <div className="grid">
-                    <label className="field"><span>{t('sq.vaneCount')}</span><select style={{ width: '100%' }} value={p.vanes} onChange={(e) => {
-                      const next = Number(e.target.value);
-                      if (next === 0) setHideShell(false);
-                      setParam('vanes', next);
-                    }}>
-                      <option value={0}>{t('sq.vaneNone')}</option>
-                      {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n}>{n}</option>
-                      ))}
-                    </select></label>
-                    {p.vanes === 0 ? (
-                      <div className="field" style={{ justifyContent: 'flex-end' }}>
-                        <span>&nbsp;</span>
-                        <button type="button" className="ghost" onClick={() => setParam('vanes', 2)}>{t('sq.install2')}</button>
-                      </div>
-                    ) : (
+                    <Field
+                      key="sq.vanes"
+                      label={t('sq.vaneCount')}
+                      value={p.vanes}
+                      factor={1}
+                      step={1}
+                      suffix=""
+                      min={0}
+                      max={24}
+                      errText={t('err.number')}
+                      onChange={(v) => {
+                        const next = Math.max(0, Math.min(24, Math.round(v)));
+                        if (next === 0) setHideShell(false);
+                        setParam('vanes', next);
+                      }}
+                    />
+                    {p.vanes > 0 && (
                       <Field key="sq.vaneThickness" label={t('p.vaneThickness')} value={p.vaneThickness} factor={1} step={0.1} suffix="mm" min={0.1} max={20} errText={t('err.number')} onChange={(v) => setParam('vaneThickness', v)} />
                     )}
                   </div>
