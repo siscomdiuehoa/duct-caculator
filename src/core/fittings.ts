@@ -331,28 +331,28 @@ const squareElbow: FittingDef = {
 
 const tapRound: FittingDef = {
   id: 'tapRound',
-  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck')],
+  params: [size('W', 600), size('H', 450), named(size('D', 315), 'p.D'), named(size('L', 320), 'p.tapTotal'), named(length('base', 50), 'p.tapBase'), named(length('neck', 50), 'p.tapNeck'), { key: 'offsetW', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetW' }, { key: 'offsetH', def: 0, min: -5000, max: 5000, step: 1, label: 'p.tapOffsetH' }],
   validate(p) {
     return baseValidate(this.params, p) ?? (p.base + p.neck >= p.L ? 'err.tapLengths' : null);
   },
-  build({ W, H, D, L, base = 0, neck: neckLength = 0 }): Model {
+  build({ W, H, D, L, base = 0, neck: neckLength = 0, offsetW = 0, offsetH = 0 }): Model {
     // L is the total length: rectangular foot, transition, and straight round collar.
     const r = D / 2;
     const { rect: baseLoop, circ, corners, quadrants } = rectRound(W / 2, H / 2, W, H, r);
     const foot = baseLoop.map(([x, y]): Vec3 => [x, y, base]);
-    const neck = circ.map(([x, y]): Vec3 => [x, y, L - neckLength]);
-    const end = circ.map(([x, y]): Vec3 => [x, y, L]);
+    const neck = circ.map(([x, y]): Vec3 => [x + offsetW, y + offsetH, L - neckLength]);
+    const end = circ.map(([x, y]): Vec3 => [x + offsetW, y + offsetH, L]);
     const panels: Panel[] = [{ name: 'transition', a: closed(foot), b: closed(neck), rungs: corners }];
     if (base > 0) panels.push(...sweep([rect(0, W, 0, H, 0), rect(0, W, 0, H, base)], SIDES));
     if (neckLength > 0) panels.push(collar('neck', neck, end, quadrants));
     const dims: Dim[] = [
       { a: [0, 0, 0], b: [W, 0, 0], label: 'W' },
       { a: [W, 0, 0], b: [W, H, 0], label: 'H' },
-      { a: [W / 2 - r, H / 2, L], b: [W / 2 + r, H / 2, L], label: 'D' },
+      { a: [W / 2 + offsetW - r, H / 2 + offsetH, L], b: [W / 2 + offsetW + r, H / 2 + offsetH, L], label: 'D' },
       { a: [0, 0, 0], b: [0, 0, L], label: 'L' },
     ];
     if (base > 0) dims.push({ a: [0, 0, 0], b: [0, 0, base], label: 'Đế' });
-    if (neckLength > 0) dims.push({ a: [W / 2 + r, H / 2, L - neckLength], b: [W / 2 + r, H / 2, L], label: 'Cổ' });
+    if (neckLength > 0) dims.push({ a: [W / 2 + offsetW + r, H / 2 + offsetH, L - neckLength], b: [W / 2 + offsetW + r, H / 2 + offsetH, L], label: 'Cổ' });
     return {
       panels,
       dims,

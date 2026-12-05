@@ -73,7 +73,7 @@ export function fromJson(text: string): Design {
   if (!f || typeof o.params !== 'object' || o.params === null) throw new Error('not a design');
   const params: Params = {};
   for (const d of f.params) {
-    const legacyField = (f.id === 'elbow90' && d.key === 'angle') || (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) || (f.id === 'tapRound' && ['base', 'neck'].includes(d.key));
+    const legacyField = (f.id === 'elbow90' && d.key === 'angle') || (f.id === 'plenum' && ['nTop', 'nFront', 'nBack', 'nLeft', 'nRight'].includes(d.key)) || (f.id === 'tapRound' && ['base', 'neck', 'offsetW', 'offsetH'].includes(d.key));
     const v = legacyField && o.params[d.key] === undefined ? (f.id === 'tapRound' ? 0 : d.def) : o.params[d.key];
     if (typeof v !== 'number' || !Number.isFinite(v) || v < d.min) throw new Error('bad param');
     params[d.key] = v;

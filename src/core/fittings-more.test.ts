@@ -69,6 +69,18 @@ describe('sheet area by hand', () => {
   it('round tap flattens to the foot plate minus the neck', () => {
     close(area(build('tapRound', { W: 300, H: 200, D: 100, L: 1e-6, base: 0, neck: 0 })), 300 * 200 - PI * 50 * 50, 0.002);
   });
+  it('offsets the circular outlet independently along both axes', () => {
+    const m = build('tapRound', { offsetW: 70, offsetH: -40 });
+    const rim = m.openings[1];
+    const middle = (axis: 0 | 1) => (Math.max(...rim.map(p => p[axis])) + Math.min(...rim.map(p => p[axis]))) / 2;
+    expect(middle(0)).toBeCloseTo(370, 6);
+    expect(middle(1)).toBeCloseTo(185, 6);
+    expect(flangeLength(m)).toBe(0);
+    expect(area(m)).toBeGreaterThan(0);
+    const d = m.dims.find(d => d.label === 'D')!;
+    expect((d.a[0] + d.b[0]) / 2).toBeCloseTo(370, 6);
+    expect(d.a[1]).toBeCloseTo(185, 6);
+  });
   it('round tap includes straight rectangular base and round collar', () => {
     const m = build('tapRound');
     expect(area({ ...m, panels: m.panels.filter(p => ['front', 'right', 'back', 'left'].includes(p.name)) })).toBeCloseTo(2 * (600 + 450) * 50, 5);

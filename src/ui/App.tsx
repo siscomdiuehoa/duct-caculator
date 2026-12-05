@@ -323,6 +323,7 @@ export function App() {
                 ))}
               </div>
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}
+              {design.fitting === 'tapRound' && <p className="muted">{t('tap.offsetNote')}</p>}
 
               <h2>{t('result')}</h2>
               <label className="field quantity-field">
