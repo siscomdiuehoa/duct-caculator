@@ -107,7 +107,7 @@ function Field({ label, value, factor, step, suffix, min, max, errText, onChange
 function defaultUiDesign(id: string): Design {
   const base = newDesign(id);
   const f = getFitting(id);
-  const hasFlange = f?.category !== 'round' && id !== 'plenum' && id !== 'plenumCT14';
+  const hasFlange = f?.category !== 'round' && id !== 'plenum';
   if (!hasFlange) return base;
   return {
     ...base,
@@ -185,7 +185,7 @@ export function App() {
   const sqm = result.sheetArea;
   const kg = result.weight;
   const flange = current.design.flange;
-  const noFlange = fitting.category === 'round' || design.fitting === 'plenum' || design.fitting === 'plenumCT14' || (design.fitting === 'tapRound' && design.params.flangeEnabled !== 1);
+  const noFlange = fitting.category === 'round' || design.fitting === 'plenum' || (design.fitting === 'tapRound' && design.params.flangeEnabled !== 1);
 
   const setParam = (key: string, v: number) => setDesign((d) => ({
     ...d,
@@ -233,8 +233,7 @@ export function App() {
       (nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') ||
       id === 'roundSilencer' ||
       design.fitting === 'roundSilencer' ||
-      design.fitting === 'plenum' ||
-      design.fitting === 'plenumCT14'
+      design.fitting === 'plenum'
     ) {
       open(defaultUiDesign(id));
       return;
@@ -515,7 +514,7 @@ export function App() {
                 <label className="extras-check"><input type="checkbox" checked={design.params.baseEnabled === 1} onChange={(e) => setParam('baseEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasBase')}</span></label>
                 <label className="extras-check"><input type="checkbox" checked={design.params.flangeEnabled === 1} onChange={(e) => setParam('flangeEnabled', e.target.checked ? 1 : 0)} /><span>{t('tap.hasFlange')}</span></label>
               </div>}
-              {!['offsetS', 'squareElbow', 'silencer', 'roundSilencer', 'rectSilencer', 'plenumCT14'].includes(design.fitting) && <div className="grid">
+              {!['offsetS', 'squareElbow', 'silencer', 'roundSilencer', 'rectSilencer'].includes(design.fitting) && <div className="grid">
                 {fitting.params.filter((p) => (design.fitting !== 'tapRound' || (!['baseEnabled', 'flangeEnabled'].includes(p.key) && (p.key !== 'base' || design.params.baseEnabled === 1)))).map((p) => (
                   <Field
                     key={`${design.fitting}.${p.key}`}
@@ -698,39 +697,6 @@ export function App() {
                       <Field key="rects.woolDensity" label={t('p.rsWoolDensity')} value={p.woolDensity} factor={1} step={1} suffix="kg/m³" min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('woolDensity', v)} />
                     </div>
                   </details>
-                </>;
-              })()}
-              {design.fitting === 'plenumCT14' && (() => {
-                const p = design.params;
-                return <>
-                  <div className="grid">
-                    <Field key="ct.W" label={t('p.ctW')} value={p.W} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W', v)} />
-                    <Field key="ct.H" label={t('p.ctH')} value={p.H} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H', v)} />
-                    <Field key="ct.W2" label={t('p.ctW2')} value={p.W2} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('W2', v)} />
-                    <Field key="ct.H2" label={t('p.ctH2')} value={p.H2} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('H2', v)} />
-                    <Field key="ct.offsetY" label={t('p.ctOffsetY')} value={p.offsetY} factor={factor} step={STEP[unit]} suffix={unit} min={-2000} max={2000} errText={t('err.number')} onChange={(v) => setParam('offsetY', v)} />
-                    <Field key="ct.L" label={t('p.ctL')} value={p.L} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('L', v)} />
-                    <Field key="ct.collarA" label={t('p.ctCollarA')} value={p.collarA} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('collarA', v)} />
-                    <Field key="ct.collarB" label={t('p.ctCollarB')} value={p.collarB} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={500} errText={t('err.number')} onChange={(v) => setParam('collarB', v)} />
-                  </div>
-                  <label className="extras-check">
-                    <input type="checkbox" checked={p.collarOn === 1} onChange={(e) => setParam('collarOn', e.target.checked ? 1 : 0)} />
-                    <span>{t('ct.collarOn')}</span>
-                  </label>
-                  {p.collarOn === 1 && (
-                    <div className="grid">
-                      <label className="field"><span>{t('ct.face')}</span><select style={{ width: '100%' }} value={p.collarFace} onChange={(e) => setParam('collarFace', Number(e.target.value))}>
-                        <option value={0}>{t('ct.face0')}</option>
-                        <option value={1}>{t('ct.face1')}</option>
-                        <option value={2}>{t('ct.face2')}</option>
-                        <option value={3}>{t('ct.face3')}</option>
-                      </select></label>
-                      <Field key="ct.collarD" label={t('p.D')} value={p.collarD} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={2000} errText={t('err.number')} onChange={(v) => setParam('collarD', v)} />
-                      <Field key="ct.collarK" label={t('p.C')} value={p.collarK} factor={factor} step={STEP[unit]} suffix={unit} min={0} max={1000} errText={t('err.number')} onChange={(v) => setParam('collarK', v)} />
-                      <Field key="ct.collarU" label={t('p.ctU')} value={p.collarU} factor={factor} step={STEP[unit]} suffix={unit} min={-2000} max={2000} errText={t('err.number')} onChange={(v) => setParam('collarU', v)} />
-                      <Field key="ct.collarZ" label={t('p.ctZ')} value={p.collarZ} factor={factor} step={STEP[unit]} suffix={unit} min={1} max={5000} errText={t('err.number')} onChange={(v) => setParam('collarZ', v)} />
-                    </div>
-                  )}
                 </>;
               })()}
               {design.fitting === 'plenum' && <p className="muted">{t('plenum.ellipse')}</p>}

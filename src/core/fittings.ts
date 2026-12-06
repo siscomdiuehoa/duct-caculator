@@ -1738,118 +1738,6 @@ const rectSilencer: FittingDef = {
   },
 };
 
-const plenumCT14: FittingDef = {
-  id: 'plenumCT14',
-  params: [
-    named(size('W', 1195), 'p.ctW'),
-    named(size('H', 410), 'p.ctH'),
-    named(size('W2', 500), 'p.ctW2'),
-    named(size('H2', 250), 'p.ctH2'),
-    { key: 'offsetY', def: 55, min: -2000, max: 2000, step: 1, label: 'p.ctOffsetY' },
-    named(size('L', 400, 5000), 'p.ctL'),
-    named(length('collarA', 50, 500), 'p.ctCollarA'),
-    named(length('collarB', 50, 500), 'p.ctCollarB'),
-    named(length('insThick', 25, 200), 'p.ctIns'),
-    count('collarOn', 1, 1, 0),
-    named(size('collarD', 150, 2000), 'p.D'),
-    named(length('collarK', 50, 1000), 'p.C'),
-    count('collarFace', 0, 3, 0),
-    { key: 'collarU', def: 30, min: -2000, max: 2000, step: 1, label: 'p.ctU' },
-    named(size('collarZ', 240, 5000), 'p.ctZ'),
-  ],
-  validate(p) {
-    const e = baseValidate(this.params, p);
-    if (e) return e;
-    if (p.W2 > p.W || p.H2 > p.H) return 'err.mouth';
-    if (Math.abs(p.offsetY) > (p.H - p.H2) / 2 + 1e-6) return 'err.ctOffset';
-    if (p.collarOn === 1 && (p.collarZ <= p.collarA + 10 || p.collarZ >= p.collarA + p.L - 10)) return 'err.collar';
-    return null;
-  },
-  build({
-    W,
-    H,
-    W2,
-    H2,
-    offsetY = 55,
-    L = 400,
-    collarA = 50,
-    collarB = 50,
-    collarOn = 1,
-    collarD = 150,
-    collarK = 50,
-    collarFace = 0,
-    collarU = 30,
-    collarZ = 240,
-  }): Model {
-    // Vertical eccentric plenum (CT14): bottom simili collar -> tapered body -> top TDC collar + sloped-face round collar.
-    const z1 = collarA;
-    const z2 = collarA + L;
-    const z3 = z2 + collarB;
-    const botA = rect(-W / 2, W / 2, -H / 2, H / 2, 0);
-    const botB = rect(-W / 2, W / 2, -H / 2, H / 2, z1);
-    const topA = rect(-W2 / 2, W2 / 2, offsetY - H2 / 2, offsetY + H2 / 2, z2);
-    const topB = rect(-W2 / 2, W2 / 2, offsetY - H2 / 2, offsetY + H2 / 2, z3);
-
-    const panels: Panel[] = [];
-    if (collarA > 0) panels.push(...sweep([botA, botB], ['simili-f', 'simili-r', 'simili-b', 'simili-l']));
-    panels.push(...sweep([botB, topA], ['body-f', 'body-r', 'body-b', 'body-l']));
-    if (collarB > 0) panels.push(...sweep([topA, topB], ['tdc-f', 'tdc-r', 'tdc-b', 'tdc-l']));
-
-    const openings: Vec3[][] = [botA, topB];
-    const dims: Dim[] = [
-      { a: [-W / 2, -H / 2, 0], b: [W / 2, -H / 2, 0], label: 'W' },
-      { a: [W / 2, -H / 2, 0], b: [W / 2, H / 2, 0], label: 'H' },
-      { a: [-W2 / 2, offsetY - H2 / 2, z3], b: [W2 / 2, offsetY - H2 / 2, z3], label: 'W2' },
-      { a: [W2 / 2, offsetY - H2 / 2, z3], b: [W2 / 2, offsetY + H2 / 2, z3], label: 'H2' },
-      { a: [-W / 2, -H / 2, 0], b: [-W / 2, -H / 2, z3], label: 'Z' },
-    ];
-
-    if (collarOn === 1 && collarD > 0) {
-      // Faces: 0 = left (-X), 1 = front (-Y), 2 = right (+X), 3 = back (+Y)
-      const faceIdx = [3, 0, 1, 2][collarFace] ?? 3;
-      const p0 = botB[faceIdx];
-      const p1 = botB[(faceIdx + 1) % 4];
-      const p2 = topA[(faceIdx + 1) % 4];
-      const p3 = topA[faceIdx];
-      const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-      const cross3 = (u: Vec3, v: Vec3): Vec3 => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      const norm3 = (u: Vec3): Vec3 => {
-        const len = Math.hypot(...u) || 1;
-        return [u[0] / len, u[1] / len, u[2] / len];
-      };
-      const uAxis = norm3(sub3(p1, p0));
-      const slopeEdge = sub3(p3, p0);
-      let n = norm3(cross3(uAxis, slopeEdge));
-      const midBot: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
-      const midTop: Vec3 = [(p3[0] + p2[0]) / 2, (p3[1] + p2[1]) / 2, (p3[2] + p2[2]) / 2];
-      const t = (collarZ - z1) / L;
-      const cBase: Vec3 = [
-        midBot[0] + (midTop[0] - midBot[0]) * t + uAxis[0] * collarU,
-        midBot[1] + (midTop[1] - midBot[1]) * t + uAxis[1] * collarU,
-        midBot[2] + (midTop[2] - midBot[2]) * t + uAxis[2] * collarU,
-      ];
-      // Ensure n points away from box centre [0, offsetY/2, z1 + L/2].
-      const fromCenter = sub3(cBase, [0, offsetY / 2, z1 + L / 2]);
-      if (n[0] * fromCenter[0] + n[1] * fromCenter[1] + n[2] * fromCenter[2] < 0) n = [-n[0], -n[1], -n[2]];
-      const vAxis = norm3(cross3(n, uAxis));
-      const r = collarD / 2;
-      const baseRing: Vec3[] = Array.from({ length: ROUND_STEPS }, (_, k) => {
-        const a = (Math.PI * 2 * k) / ROUND_STEPS;
-        const ca = Math.cos(a) * r;
-        const sa = Math.sin(a) * r;
-        return [cBase[0] + uAxis[0] * ca + vAxis[0] * sa, cBase[1] + uAxis[1] * ca + vAxis[1] * sa, cBase[2] + uAxis[2] * ca + vAxis[2] * sa];
-      });
-      const endRing: Vec3[] = baseRing.map((q) => [q[0] + n[0] * collarK, q[1] + n[1] * collarK, q[2] + n[2] * collarK]);
-      panels.push(collar('ct-collar', baseRing, endRing, ROUND_QUADRANTS));
-      openings.push(endRing);
-      dims.push({ a: endRing[0], b: endRing[ROUND_STEPS / 2], label: 'ØD' });
-      if (collarK > 0) dims.push({ a: baseRing[0], b: endRing[0], label: 'K' });
-    }
-
-    return { panels, dims, openings, bare: openings.map((_, k) => k) };
-  },
-};
-
 const rectCap: FittingDef = {
   id: 'rectCap',
   params: [size('W', 400), size('H', 300), size('L', 500, 20000)],
@@ -1885,7 +1773,6 @@ export const FITTINGS: FittingDef[] = [
   silencer,
   rectSilencer,
   plenum,
-  plenumCT14,
   fcuBox,
   tee,
   bullhead,

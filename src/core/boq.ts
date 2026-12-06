@@ -30,7 +30,6 @@ const CODE_VI: Record<string, string> = {
   silencer: 'Hộp tiêu âm vách',
   rectSilencer: 'Ống tiêu âm',
   plenum: 'Hộp gió',
-  plenumCT14: 'Hộp gió CT14',
   fcuBox: 'Hộp FCU',
   tee: 'Tê',
   bullhead: 'Tê cong',
@@ -47,7 +46,7 @@ const CODE_VI: Record<string, string> = {
 
 function flangeLabel(d: Design): string {
   const f = getFitting(d.fitting);
-  if (f?.category === 'round' || d.fitting === 'plenum' || d.fitting === 'plenumCT14') return '';
+  if (f?.category === 'round' || d.fitting === 'plenum') return '';
   if (d.fitting === 'tapRound' && d.params.flangeEnabled !== 1) return '';
   const ft: FlangeType = d.flange <= 0 ? 'none' : d.flangeType ?? 'flat';
   if (ft === 'none') return 'không bích';
@@ -113,9 +112,6 @@ export function formatSpec(d: Design): { code: string; spec: string; material: s
       break;
     case 'plenum':
       spec = `Hộp gió KT: ${trim(p.W)}x${trim(p.L)}x${trim(p.H)}, cổ Ø${trim(p.D)}`;
-      break;
-    case 'plenumCT14':
-      spec = `Hộp gió thu lệch CT14 KT: ${trim(p.W)}x${trim(p.H)}/${trim(p.W2)}x${trim(p.H2)}, Z${trim(p.L + p.collarA + p.collarB)}${p.collarOn ? `, cổ Ø${trim(p.collarD)}` : ''}`;
       break;
     case 'fcuBox':
       spec = `Hộp FCU KT: ${trim(p.W)}x${trim(p.L)}x${trim(p.H)}, ${p.n} cổ Ø${trim(p.D)}${tail}`;

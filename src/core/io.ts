@@ -70,8 +70,8 @@ export function newDesign(fitting: string): Design {
   if (!f) throw new Error('unknown fitting');
   const params = defaults(f);
   const isRound = f.category === 'round';
-  const isNoFlange = isRound || fitting === 'plenumCT14';
-  const thickness = lowPressureThickness(fitting, params) ?? (isRound || fitting === 'plenumCT14' ? 0.8 : DEFAULT_THICKNESS);
+  const isNoFlange = isRound;
+  const thickness = lowPressureThickness(fitting, params) ?? (isRound ? 0.8 : DEFAULT_THICKNESS);
   const density = isRound && fitting !== 'roundSilencer' ? 7930 : DEFAULT_DENSITY;
   const flange = isNoFlange ? 0 : DEFAULT_FLANGE;
   const flangeType: FlangeType = isNoFlange ? 'none' : 'flat';
