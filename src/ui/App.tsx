@@ -208,15 +208,16 @@ export function App() {
   };
   const pick = (id: string) => {
     const nextDef = getFitting(id)!;
+    if (id === 'straight') {
+      const base = newDesign('straight');
+      open({ ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } });
+      return;
+    }
     if ((nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') || id === 'roundSilencer' || design.fitting === 'roundSilencer') {
       open(newDesign(id));
       return;
     }
-    const nextParams = defaults(nextDef);
-    if (id === 'straight' && (design.flangeType === 'tdc35' || design.flangeType === 'tdc30')) {
-      nextParams.L = 1110;
-    }
-    open({ ...design, fitting: id, params: nextParams });
+    open({ ...design, fitting: id, params: defaults(nextDef) });
   };
   const switchFamily = (fam: 'rect' | 'round') => {
     if (fam === ductFamily) return;
@@ -377,7 +378,18 @@ export function App() {
 
               <div className="row">
                 <h2>{t('size')}</h2>
-                <button type="button" className="ghost" onClick={() => open(newDesign(design.fitting))}>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    const base = newDesign(design.fitting);
+                    open(
+                      design.fitting === 'straight'
+                        ? { ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } }
+                        : base,
+                    );
+                  }}
+                >
                   {t('reset')}
                 </button>
               </div>
