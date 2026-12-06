@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBoqItem, toBoqXlsx } from './boq';
+import { createBoqItem, mergeBoqItem, toBoqXlsx } from './boq';
 import { toDxf } from './dxf';
 import { FITTINGS, defaults, getFitting } from './fittings';
 import { fromJson, lowPressureThickness, newDesign, toCsv, toJson, totals } from './io';
@@ -273,6 +273,11 @@ describe('json and csv', () => {
 
     const item2 = createBoqItem(newDesign('roundStraight'));
     expect(item2.material).toBe('Inox 304-0.8');
+
+    // Adding an identical item increments quantity instead of creating a duplicate row.
+    const merged = mergeBoqItem(mergeBoqItem([item1], createBoqItem(straightTdc)), item2);
+    expect(merged).toHaveLength(2);
+    expect(merged[0].quantity).toBe(4);
 
     const bytes = toBoqXlsx([item1, item2]);
     // Valid ZIP header (PK\x03\x04)

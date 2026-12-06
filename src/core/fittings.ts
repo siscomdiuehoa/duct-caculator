@@ -1852,7 +1852,7 @@ const plenumCT14: FittingDef = {
 
 const rectCap: FittingDef = {
   id: 'rectCap',
-  params: [size('W', 400), size('H', 300), size('L', 1110, 20000)],
+  params: [size('W', 400), size('H', 300), size('L', 500, 20000)],
   validate(p) {
     return baseValidate(this.params, p);
   },

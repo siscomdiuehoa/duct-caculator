@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createBoqItem, toBoqXlsx, type BoqItem } from '../core/boq';
+import { consolidateBoq, createBoqItem, mergeBoqItem, toBoqXlsx, type BoqItem } from '../core/boq';
 import { toDxf } from '../core/dxf';
 import { defaults, FITTINGS, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, FLANGE_SPECS, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type FlangeType, type Unit } from '../core/io';
@@ -125,7 +125,7 @@ export function App() {
   });
   const [boq, setBoq] = useState<BoqItem[]>(() => {
     const v = load<unknown>('boq', []);
-    return Array.isArray(v) ? (v as BoqItem[]) : [];
+    return Array.isArray(v) ? consolidateBoq(v as BoqItem[]) : [];
   });
   const [name, setName] = useState('');
 
@@ -216,7 +216,7 @@ export function App() {
     const nextDef = getFitting(id)!;
     if (id === 'straight' || id === 'rectCap') {
       const base = newDesign(id);
-      open({ ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } });
+      open({ ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: id === 'straight' ? 1110 : 500 } });
       return;
     }
     if ((nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') || id === 'roundSilencer' || design.fitting === 'roundSilencer') {
@@ -247,8 +247,9 @@ export function App() {
   };
   const addToBoq = () => {
     const item = createBoqItem(current.design);
-    saveBoq([...boq, item]);
-    setNotice(`${t('boq.added')}: ${item.spec} (×${item.quantity})`);
+    const next = mergeBoqItem(boq, item);
+    saveBoq(next);
+    setNotice(`${t('boq.added')}: ${item.spec} (+${item.quantity})`);
     setTimeout(() => setNotice((prev) => (prev.startsWith(t('boq.added')) ? '' : prev)), 3000);
   };
   const exportBoqExcel = () => {
@@ -495,7 +496,7 @@ export function App() {
                     const base = newDesign(design.fitting);
                     open(
                       design.fitting === 'straight' || design.fitting === 'rectCap'
-                        ? { ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } }
+                        ? { ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: design.fitting === 'straight' ? 1110 : 500 } }
                         : base,
                     );
                   }}

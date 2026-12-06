@@ -267,8 +267,30 @@ function zipStore(entries: { name: string; data: Uint8Array }[]): Uint8Array {
   return out;
 }
 
+const sameBoqItem = (a: BoqItem, b: BoqItem) =>
+  a.code === b.code &&
+  a.spec === b.spec &&
+  a.material === b.material &&
+  a.unit === b.unit &&
+  Math.abs(a.areaPerPc - b.areaPerPc) < 1e-4 &&
+  Math.abs(a.gasketPerPc - b.gasketPerPc) < 1e-3 &&
+  a.cornersPerPc === b.cornersPerPc;
+
+/** Merges an item into an existing BOQ list by summing quantity when an identical fitting already exists. */
+export function mergeBoqItem(list: BoqItem[], next: BoqItem): BoqItem[] {
+  const idx = list.findIndex((it) => sameBoqItem(it, next));
+  if (idx === -1) return [...list, next];
+  return list.map((it, i) => (i === idx ? { ...it, quantity: it.quantity + next.quantity } : it));
+}
+
+/** Consolidates any duplicate rows in a BOQ list into summed quantities. */
+export function consolidateBoq(list: BoqItem[]): BoqItem[] {
+  return list.reduce<BoqItem[]>((acc, item) => mergeBoqItem(acc, item), []);
+}
+
 /** Generates a genuine Excel .xlsx workbook matching the user's "BẢNG KHỐI LƯỢNG ỐNG GIÓ" template. */
-export function toBoqXlsx(items: BoqItem[]): Uint8Array {
+export function toBoqXlsx(rawItems: BoqItem[]): Uint8Array {
+  const items = consolidateBoq(rawItems);
   const enc = new TextEncoder();
   const sCell = (ref: string, val: string, s: number) =>
     `<c r="${ref}" t="inlineStr" s="${s}"><is><t>${escXml(val)}</t></is></c>`;
