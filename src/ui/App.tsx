@@ -287,11 +287,15 @@ export function App() {
         <div className="brand">
           <img src="./icon.svg" alt="" width="34" height="34" />
           <div>
-            <strong>SISCOM Duct</strong>
+            <strong><b>SISCOM</b> Duct</strong>
             <span>{t('tagline')}</span>
           </div>
         </div>
         <div className="prefs">
+          <a className="hotline" href="tel:0969777854" aria-label="Hotline 0969.777.854">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
+            <span>0969.777.854</span>
+          </a>
           <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)} aria-label={t('unit')}>
             {Object.keys(UNITS).map((u) => (
               <option key={u}>{u}</option>
@@ -1011,6 +1015,10 @@ export function App() {
           <Views2D model={displayModel} flange={flange} title={(id) => t(`view.${id}`)} dimText={dimText} />
         </section>
       </main>
+      <footer className="site-foot">
+        <span>© {new Date().getFullYear()} SISCOM · Your Solid Partner</span>
+        <a href="https://siscom.vn/" target="_blank" rel="noreferrer">siscom.vn</a>
+      </footer>
     </>
   );
 }
