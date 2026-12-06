@@ -212,7 +212,11 @@ export function App() {
       open(newDesign(id));
       return;
     }
-    open({ ...design, fitting: id, params: defaults(nextDef) });
+    const nextParams = defaults(nextDef);
+    if (id === 'straight' && (design.flangeType === 'tdc35' || design.flangeType === 'tdc30')) {
+      nextParams.L = 1110;
+    }
+    open({ ...design, fitting: id, params: nextParams });
   };
   const switchFamily = (fam: 'rect' | 'round') => {
     if (fam === ductFamily) return;
@@ -845,11 +849,22 @@ export function App() {
                         onChange={(e) => {
                           const next = e.target.value as FlangeType;
                           const spec = FLANGE_SPECS[next];
-                          setDesign((d) => ({
-                            ...d,
-                            flangeType: next,
-                            flange: next === 'flat' ? (d.flange > 0 ? d.flange : DEFAULT_FLANGE) : spec.widthMm,
-                          }));
+                          const isNextTdc = next === 'tdc35' || next === 'tdc30';
+                          setDesign((d) => {
+                            const nextParams =
+                              d.fitting === 'straight'
+                                ? {
+                                    ...d.params,
+                                    ...(isNextTdc && d.params.L === 1000 ? { L: 1110 } : !isNextTdc && d.params.L === 1110 ? { L: 1000 } : {}),
+                                  }
+                                : d.params;
+                            return {
+                              ...d,
+                              params: nextParams,
+                              flangeType: next,
+                              flange: next === 'flat' ? (d.flange > 0 ? d.flange : DEFAULT_FLANGE) : spec.widthMm,
+                            };
+                          });
                         }}
                       >
                         <option value="flat">{t('flange.flat')}</option>
