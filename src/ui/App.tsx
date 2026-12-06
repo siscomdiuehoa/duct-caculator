@@ -214,8 +214,8 @@ export function App() {
   };
   const pick = (id: string) => {
     const nextDef = getFitting(id)!;
-    if (id === 'straight') {
-      const base = newDesign('straight');
+    if (id === 'straight' || id === 'rectCap') {
+      const base = newDesign(id);
       open({ ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } });
       return;
     }
@@ -494,7 +494,7 @@ export function App() {
                   onClick={() => {
                     const base = newDesign(design.fitting);
                     open(
-                      design.fitting === 'straight'
+                      design.fitting === 'straight' || design.fitting === 'rectCap'
                         ? { ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: 1110 } }
                         : base,
                     );

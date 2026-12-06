@@ -19,6 +19,7 @@ const trim = (v: number, digits = 2) => String(+v.toFixed(digits));
 
 const CODE_VI: Record<string, string> = {
   straight: 'Ống',
+  rectCap: 'Bịt đầu',
   offsetS: 'Z',
   elbow90: 'Cút',
   reducer: 'Côn',
@@ -73,6 +74,9 @@ export function formatSpec(d: Design): { code: string; spec: string; material: s
   switch (d.fitting) {
     case 'straight':
       spec = `Ống KT: ${trim(p.W)}x${trim(p.H)}, L${trim(p.L)}${tail}`;
+      break;
+    case 'rectCap':
+      spec = `Ống KT: ${trim(p.W)}x${trim(p.H)}, L${trim(p.L)}${fl ? `, 1 đầu ${fl}` : ''}, 1 đầu bịt`;
       break;
     case 'elbow90':
       spec = `Cút ${trim(p.angle ?? 90)} độ KT: ${trim(p.W)}x${trim(p.H)}, R${trim(p.R)}${p.A || p.B ? `, A${trim(p.A)}/B${trim(p.B)}` : ''}${tail}`;

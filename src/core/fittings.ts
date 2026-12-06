@@ -1850,8 +1850,31 @@ const plenumCT14: FittingDef = {
   },
 };
 
+const rectCap: FittingDef = {
+  id: 'rectCap',
+  params: [size('W', 400), size('H', 300), size('L', 1110, 20000)],
+  validate(p) {
+    return baseValidate(this.params, p);
+  },
+  build({ W, H, L }): Model {
+    const inlet = rect(0, W, 0, H, 0);
+    const closedEnd = rect(0, W, 0, H, L);
+    const dims: Dim[] = [
+      { a: [0, 0, 0], b: [W, 0, 0], label: 'W' },
+      { a: [W, 0, 0], b: [W, H, 0], label: 'H' },
+      { a: [0, 0, 0], b: [0, 0, L], label: 'L' },
+    ];
+    return {
+      panels: [...sweep([inlet, closedEnd], SIDES), plate('cap', closedEnd)],
+      dims,
+      openings: [inlet],
+    };
+  },
+};
+
 export const FITTINGS: FittingDef[] = [
   straight,
+  rectCap,
   offsetS,
   elbow90,
   reducer,

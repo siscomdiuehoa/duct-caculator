@@ -26,13 +26,13 @@ describe('earcut', () => {
 
 describe('every fitting', () => {
   it('builds its defaults into a finite model with openings and labels it can draw', () => {
-    expect(FITTINGS).toHaveLength(24);
+    expect(FITTINGS).toHaveLength(25);
     for (const f of FITTINGS) {
       const p = defaults(f);
       expect(f.validate(p), f.id).toBeNull();
       const m = f.build(p);
       expect(area(m), f.id).toBeGreaterThan(0);
-      expect(m.openings.length, f.id).toBeGreaterThanOrEqual(f.id === 'roundCap' ? 1 : 2);
+      expect(m.openings.length, f.id).toBeGreaterThanOrEqual(f.id === 'roundCap' || f.id === 'rectCap' ? 1 : 2);
       const { min, max } = bounds(m);
       expect([...min, ...max].every(Number.isFinite), f.id).toBe(true);
       expect(new Set(m.dims.map((d) => d.label)).size, f.id).toBe(m.dims.length);
@@ -352,6 +352,13 @@ describe('sheet area by hand', () => {
     const red = build('reducer', { W1: 600, H1: 400, W2: 400, H2: 300, L: 500, offsetW: -100, offsetH: -50 });
     expect(red.openings[1][0]).toEqual([0, 0, 500]);
     expect(red.openings[1][2]).toEqual([400, 300, 500]);
+    // 5. Capped rectangular duct (rectCap): 4 sides + 1 closed cap, only 1 flanged opening (4 TDC corners).
+    const cap = build('rectCap', { W: 400, H: 300, L: 1110 });
+    expect(cap.openings).toHaveLength(1);
+    expect(area(cap)).toBeCloseTo(2 * (400 + 300) * 1110 + 400 * 300, 5);
+    expect(flangeLength(cap)).toBeCloseTo(2 * (400 + 300), 6);
+    const capTotals = totals({ ...newDesign('rectCap'), flangeType: 'tdc35', flange: 35, includeExtras: true });
+    expect(capTotals.flangeCorners).toBe(4);
   });
   it('round fittings match DU_DuctLab areas, weights and extents', () => {
     // 1. Round straight duct (D=200, L=1000) -> ~0.628 m2

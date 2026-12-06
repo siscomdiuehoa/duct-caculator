@@ -49,7 +49,7 @@ export const DEFAULT_FLANGE = 32;
 
 /** User-selected sheet gauges, grouped by DW/144 low-pressure size ranges. */
 export function lowPressureThickness(fitting: string, params: Params): number | null {
-  if (!['straight', 'reducer', 'elbow90', 'squareElbow', 'angleElbow', 'offsetS', 'rectSilencer', 'tee', 'bullhead', 'cross90', 'cross3'].includes(fitting)) return null;
+  if (!['straight', 'rectCap', 'reducer', 'elbow90', 'squareElbow', 'angleElbow', 'offsetS', 'rectSilencer', 'tee', 'bullhead', 'cross90', 'cross3'].includes(fitting)) return null;
   const def = getFitting(fitting);
   if (!def || def.validate(params)) return null;
   const openings = def.build(params).openings.filter((opening) => opening.length === 4);
