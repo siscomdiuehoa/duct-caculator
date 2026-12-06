@@ -175,7 +175,7 @@ export function Viewer3D({ model, flange, frameKey, preset, showDims, hideShell 
         );
       }
       const wire = new THREE.BufferGeometry();
-      wire.setAttribute('position', flat(edges(panels).flat()));
+      wire.setAttribute('position', flat(edges(panels, true).flat()));
       s.group.add(
         new THREE.LineSegments(
           wire,

@@ -90,9 +90,9 @@ function holedPlate(name: string, outer: Vec3[], inner: Vec3[]): Panel {
   return { name, a, b, lines };
 }
 
-/** A round collar: a cylinder between two circles, with its four quadrant lines as edges. */
-function collar(name: string, base: Vec3[], end: Vec3[], quadrants: number[]): Panel {
-  return { name, a: closed(base), b: closed(end), rungs: quadrants };
+/** A round collar: cylinder between two circles; 2D keeps 4 silhouette lines, 3D shows 1 seam line. */
+function collar(name: string, base: Vec3[], end: Vec3[], quadrants: number[], seamIndex = 0): Panel {
+  return { name, a: closed(base), b: closed(end), rungs: quadrants, rungs3d: [seamIndex] };
 }
 
 const xz = (p: P2, y: number): Vec3 => [p[0], y, p[1]];
@@ -1511,9 +1511,17 @@ const roundTee: FittingDef = {
     const cR = circleYZ(xR, r);
     const c1 = circleYZ(L, r);
 
+    const loopLines = (ring: Vec3[]): [Vec3, Vec3][] => ring.map((p, k) => [p, ring[(k + 1) % ring.length]]);
+    const bottomIdx = ROUND_STEPS / 2;
     const panels: Panel[] = [
-      collar('main-left', c0, cL, ROUND_QUADRANTS),
-      collar('main-right', cR, c1, ROUND_QUADRANTS),
+      {
+        ...collar('main-left', c0, cL, ROUND_QUADRANTS, bottomIdx),
+        lines3d: [...loopLines(c0), [c0[bottomIdx], cL[bottomIdx]]],
+      },
+      {
+        ...collar('main-right', cR, c1, ROUND_QUADRANTS, bottomIdx),
+        lines3d: [...loopLines(c1), [cR[bottomIdx], c1[bottomIdx]]],
+      },
     ];
 
     // Middle trunk band split around the exact cylinder-cylinder saddle opening.

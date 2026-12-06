@@ -14,6 +14,10 @@ export interface Panel {
   lines?: [Vec3, Vec3][];
   /** Rail indices whose rungs are visible edges (creases); defaults to the two ends. */
   rungs?: number[];
+  /** Optional override for visible rungs in 3D view (e.g. a single longitudinal seam on round ducts). */
+  rungs3d?: number[];
+  /** Optional explicit visible edges for 3D view only. */
+  lines3d?: [Vec3, Vec3][];
 }
 
 /** A dimension line between two points; its value is the distance in mm. */

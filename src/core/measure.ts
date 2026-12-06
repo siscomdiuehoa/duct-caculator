@@ -35,16 +35,18 @@ export function weightKg(model: Model, thicknessMm: number, density: number): nu
 }
 
 /** Visible edges: both rails of every panel plus its rungs, or the panel's explicit lines. */
-export function edges(panels: Panel[]): [Vec3, Vec3][] {
+export function edges(panels: Panel[], for3D = false): [Vec3, Vec3][] {
   const out: [Vec3, Vec3][] = [];
-  for (const { a, b, lines, rungs } of panels) {
-    if (lines) {
-      out.push(...lines);
+  for (const { a, b, lines, lines3d, rungs, rungs3d } of panels) {
+    const useLines = for3D && lines3d ? lines3d : lines;
+    if (useLines) {
+      out.push(...useLines);
       continue;
     }
     if (!a.length) continue;
     for (let i = 0; i + 1 < a.length; i++) out.push([a[i], a[i + 1]], [b[i], b[i + 1]]);
-    for (const i of rungs ?? [0, a.length - 1]) out.push([a[i], b[i]]);
+    const useRungs = for3D && rungs3d ? rungs3d : rungs;
+    for (const i of useRungs ?? [0, a.length - 1]) out.push([a[i], b[i]]);
   }
   return out;
 }
