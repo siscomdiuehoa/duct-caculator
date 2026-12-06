@@ -407,6 +407,19 @@ export function solveOffsetS(p: {
   };
 }
 
+/** Z offset: a new centre offset Az moves mouth B; neither mouth changes size. */
+export function offsetSWithAz(p: Params, Az: number): Params {
+  return { ...p, Az };
+}
+
+/**
+ * Z offset: a new bottom offset Ay (from the bottom of mouth A to the bottom of mouth B) moves
+ * mouth B; its height H2 stays as entered, so Az follows from Ay = Az + (H - H2) / 2.
+ */
+export function offsetSWithAy(p: Params, Ay: number): Params {
+  return { ...p, Az: Ay - (p.H - p.H2) / 2 };
+}
+
 /**
  * Solves for the horizontal length L (X) when the user directly edits one of T1-T3 or B1-B3,
  * keeping W, H, W2, H2, R, Ay and Az fixed.

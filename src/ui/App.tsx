@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { consolidateBoq, createBoqItem, mergeBoqItem, toBoqXlsx, type BoqItem } from '../core/boq';
 import { toDxf } from '../core/dxf';
-import { defaults, FITTINGS, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
+import { defaults, FITTINGS, getFitting, offsetSWithAy, offsetSWithAz, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, FLANGE_SPECS, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type FlangeType, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
@@ -789,13 +789,10 @@ export function App() {
                   )}
                   <div className="grid">
                     <Field key="offsetS.Ay" label={t('p.zAy')} value={ay} factor={factor} step={STEP[unit]} suffix={unit} min={-5000} max={5000} errText={t('err.number')} onChange={(nextAy) => {
-                      setDesign((d) => ({ ...d, params: { ...d.params, H2: d.params.H + 2 * (d.params.Az - nextAy) } }));
+                      setDesign((d) => ({ ...d, params: offsetSWithAy(d.params, nextAy) }));
                     }} />
                     <Field key="offsetS.Az" label={t('p.zAz')} value={p.Az} factor={factor} step={STEP[unit]} suffix={unit} min={-5000} max={5000} errText={t('err.number')} onChange={(nextAz) => {
-                      setDesign((d) => {
-                        const curAy = d.params.Az + (d.params.H - d.params.H2) / 2;
-                        return { ...d, params: { ...d.params, Az: nextAz, H2: d.params.H + 2 * (nextAz - curAy) } };
-                      });
+                      setDesign((d) => ({ ...d, params: offsetSWithAz(d.params, nextAz) }));
                     }} />
                   </div>
                   <p className="muted">{t('z.offsetNote')}</p>
