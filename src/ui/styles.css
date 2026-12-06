@@ -340,14 +340,20 @@ select {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
+  margin: 10px 0 8px;
 }
-.boq-actions .quantity-field {
+.panel .boq-actions .quantity-field {
   flex: 0 0 110px;
+  margin: 0;
+}
+.panel .boq-actions .quantity-field .input {
+  height: 40px;
 }
 .boq-add-btn {
   flex: 1 1 160px;
-  min-height: 42px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
 }
 .boq-list {
   list-style: none;
