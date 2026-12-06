@@ -104,13 +104,26 @@ function Field({ label, value, factor, step, suffix, min, max, errText, onChange
   );
 }
 
+function defaultUiDesign(id: string): Design {
+  const base = newDesign(id);
+  const f = getFitting(id);
+  const hasFlange = f?.category !== 'round' && id !== 'plenum' && id !== 'plenumCT14';
+  if (!hasFlange) return base;
+  return {
+    ...base,
+    flangeType: 'tdc35',
+    flange: FLANGE_SPECS.tdc35.widthMm,
+    params: id === 'straight' ? { ...base.params, L: 1110 } : base.params,
+  };
+}
+
 export function App() {
   const [lang, setLang] = useState<Lang>(() => (load<string>('lang', 'vi') === 'en' ? 'en' : 'vi'));
   const [unit, setUnit] = useState<Unit>(() => {
     const u = load<string>('unit', 'mm');
     return u in UNITS ? (u as Unit) : 'mm';
   });
-  const [design, setDesign] = useState<Design>(() => newDesign('elbow90'));
+  const [design, setDesign] = useState<Design>(() => defaultUiDesign('elbow90'));
   const [offsetInputMode, setOffsetInputMode] = useState<'xr' | 'angleA'>('xr');
   const [tab, setTab] = useState<Tab>('params');
   const [preset, setPreset] = useState<Preset>('iso');
@@ -214,20 +227,23 @@ export function App() {
   };
   const pick = (id: string) => {
     const nextDef = getFitting(id)!;
-    if (id === 'straight' || id === 'rectCap') {
-      const base = newDesign(id);
-      open({ ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: id === 'straight' ? 1110 : 500 } });
-      return;
-    }
-    if ((nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') || id === 'roundSilencer' || design.fitting === 'roundSilencer') {
-      open(newDesign(id));
+    if (
+      id === 'straight' ||
+      id === 'rectCap' ||
+      (nextDef.category ?? 'rect') !== (fitting.category ?? 'rect') ||
+      id === 'roundSilencer' ||
+      design.fitting === 'roundSilencer' ||
+      design.fitting === 'plenum' ||
+      design.fitting === 'plenumCT14'
+    ) {
+      open(defaultUiDesign(id));
       return;
     }
     open({ ...design, fitting: id, params: defaults(nextDef) });
   };
   const switchFamily = (fam: 'rect' | 'round') => {
     if (fam === ductFamily) return;
-    open(newDesign(fam === 'round' ? 'roundStraight' : 'elbow90'));
+    open(defaultUiDesign(fam === 'round' ? 'roundStraight' : 'elbow90'));
   };
 
   const exportAs = (kind: 'dxf' | 'csv') => {
@@ -486,18 +502,7 @@ export function App() {
 
               <div className="row">
                 <h2>{t('size')}</h2>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => {
-                    const base = newDesign(design.fitting);
-                    open(
-                      design.fitting === 'straight' || design.fitting === 'rectCap'
-                        ? { ...base, flangeType: 'tdc35', flange: FLANGE_SPECS.tdc35.widthMm, params: { ...base.params, L: design.fitting === 'straight' ? 1110 : 500 } }
-                        : base,
-                    );
-                  }}
-                >
+                <button type="button" className="ghost" onClick={() => open(defaultUiDesign(design.fitting))}>
                   {t('reset')}
                 </button>
               </div>
