@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createBoqItem, toBoqXlsx, type BoqItem } from '../core/boq';
 import { toDxf } from '../core/dxf';
 import { defaults, FITTINGS, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
 import { DEFAULT_FLANGE, FLANGE_SPECS, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type FlangeType, type Unit } from '../core/io';
@@ -9,7 +10,7 @@ import { FittingPicker } from './FittingPicker';
 import { Viewer3D, type Preset } from './Viewer3D';
 import { Views2D } from './Views2D';
 
-type Tab = 'params' | 'views' | 'library';
+type Tab = 'params' | 'views' | 'boq' | 'library';
 interface Saved {
   id: string;
   name: string;
@@ -40,8 +41,9 @@ function store(key: string, value: unknown): boolean {
 
 const trim = (v: number, digits = 4) => String(+v.toFixed(digits));
 
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+function download(name: string, data: string | Uint8Array, type: string) {
+  const part: BlobPart = typeof data === 'string' ? data : new Uint8Array(data);
+  const url = URL.createObjectURL(new Blob([part], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -120,6 +122,10 @@ export function App() {
   const [library, setLibrary] = useState<Saved[]>(() => {
     const v = load<unknown>('library', []);
     return Array.isArray(v) ? (v as Saved[]) : [];
+  });
+  const [boq, setBoq] = useState<BoqItem[]>(() => {
+    const v = load<unknown>('boq', []);
+    return Array.isArray(v) ? (v as BoqItem[]) : [];
   });
   const [name, setName] = useState('');
 
@@ -235,6 +241,24 @@ export function App() {
     setLibrary(next);
     setNotice(store('library', next) ? '' : t('lib.off'));
   };
+  const saveBoq = (next: BoqItem[]) => {
+    setBoq(next);
+    store('boq', next);
+  };
+  const addToBoq = () => {
+    const item = createBoqItem(current.design);
+    saveBoq([...boq, item]);
+    setNotice(`${t('boq.added')}: ${item.spec} (×${item.quantity})`);
+    setTimeout(() => setNotice((prev) => (prev.startsWith(t('boq.added')) ? '' : prev)), 3000);
+  };
+  const exportBoqExcel = () => {
+    if (!boq.length) return;
+    download(
+      'bang-khoi-luong-ong-gio.xlsx',
+      toBoqXlsx(boq),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  };
   const autoName = `${t(`f.${current.design.fitting}`)} ${fitting.params
     .slice(0, 2)
     .map((p) => trim(current.design.params[p.key] / factor, 2))
@@ -318,7 +342,7 @@ export function App() {
         </section>
 
         <nav className="tabs seg">
-          {(['params', 'views', 'library'] as Tab[]).map((id) => (
+          {(['params', 'views', 'boq', 'library'] as Tab[]).map((id) => (
             <button
               key={id}
               type="button"
@@ -326,6 +350,7 @@ export function App() {
               onClick={() => setTab(id)}
             >
               {t(`tab.${id}`)}
+              {id === 'boq' && boq.length > 0 ? ` (${boq.length})` : ''}
             </button>
           ))}
         </nav>
@@ -336,7 +361,92 @@ export function App() {
               {notice}
             </p>
           )}
-          {tab === 'library' ? (
+          {tab === 'boq' ? (
+            <>
+              <div className="row" style={{ marginTop: 0 }}>
+                <h2>{t('tab.boq')} ({boq.length})</h2>
+                {boq.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => window.confirm(t('boq.confirmClear')) && saveBoq([])}
+                  >
+                    {t('boq.clear')}
+                  </button>
+                )}
+              </div>
+              {boq.length === 0 ? (
+                <p className="muted">{t('boq.empty')}</p>
+              ) : (
+                <>
+                  <dl className="result">
+                    <div>
+                      <dt>{t('boq.totalArea')}</dt>
+                      <dd>{boq.reduce((s, it) => s + it.quantity * it.areaPerPc, 0).toFixed(2)} <em>m²</em></dd>
+                    </div>
+                    <div>
+                      <dt>{t('boq.totalWeight')}</dt>
+                      <dd>{boq.reduce((s, it) => s + it.quantity * it.weightPerPc, 0).toFixed(2)} <em>kg</em></dd>
+                    </div>
+                    <div>
+                      <dt>{t('boq.totalGasket')}</dt>
+                      <dd>{boq.reduce((s, it) => s + it.quantity * it.gasketPerPc, 0).toFixed(2)} <em>m</em></dd>
+                    </div>
+                    <div>
+                      <dt>{t('boq.totalCorners')}</dt>
+                      <dd>{boq.reduce((s, it) => s + it.quantity * it.cornersPerPc, 0)} <em>{t('flange.pcs')}</em></dd>
+                    </div>
+                  </dl>
+                  <div className="exports" style={{ marginBottom: 12 }}>
+                    <button type="button" className="primary" onClick={exportBoqExcel}>
+                      {t('boq.export')}
+                    </button>
+                  </div>
+                  <ul className="boq-list">
+                    {boq.map((item, idx) => (
+                      <li key={item.id} className="boq-item">
+                        <div className="boq-head">
+                          <strong>#{idx + 1} · {item.code}</strong>
+                          <span className="boq-mat">{item.material}</span>
+                          <button type="button" className="ghost" onClick={() => saveBoq(boq.filter((x) => x.id !== item.id))}>
+                            {t('lib.delete')}
+                          </button>
+                        </div>
+                        <p className="boq-spec">{item.spec}</p>
+                        <div className="boq-meta">
+                          <label className="boq-qty">
+                            <span>SL:</span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={item.quantity}
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                if (Number.isInteger(v) && v >= 1) {
+                                  saveBoq(boq.map((x) => (x.id === item.id ? { ...x, quantity: v } : x)));
+                                }
+                              }}
+                            />
+                          </label>
+                          <span>{(item.quantity * item.areaPerPc).toFixed(3)} m²</span>
+                          <span>{(item.quantity * item.gasketPerPc).toFixed(2)} m gioăng</span>
+                          <span>{item.quantity * item.cornersPerPc} ke</span>
+                        </div>
+                        <input
+                          className="boq-note"
+                          value={item.note}
+                          placeholder={t('boq.note')}
+                          aria-label={t('boq.note')}
+                          onChange={(e) => saveBoq(boq.map((x) => (x.id === item.id ? { ...x, note: e.target.value } : x)))}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          ) : tab === 'library' ? (
             <>
               <div className="save-row">
                 <input value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName} aria-label={t('lib.name')} />
@@ -757,13 +867,29 @@ export function App() {
               })()}
 
               <h2>{t('result')}</h2>
-              <label className="field quantity-field">
-                <span>{t('quantity')}</span>
-                <div className="input"><input type="number" min="1" step="1" value={design.quantity ?? 1} onChange={(e) => {
-                  const value = Number(e.target.value);
-                  if (Number.isInteger(value) && value >= 1) setDesign((d) => ({ ...d, quantity: value }));
-                }} /></div>
-              </label>
+              <div className="boq-actions">
+                <label className="field quantity-field">
+                  <span>{t('quantity')}</span>
+                  <div className="input"><input type="number" min="1" step="1" value={design.quantity ?? 1} onChange={(e) => {
+                    const value = Number(e.target.value);
+                    if (Number.isInteger(value) && value >= 1) setDesign((d) => ({ ...d, quantity: value }));
+                  }} /></div>
+                </label>
+                <button type="button" className="primary boq-add-btn" onClick={addToBoq}>
+                  {t('boq.add')}
+                  {boq.length > 0 ? ` (${boq.length})` : ''}
+                </button>
+              </div>
+              {boq.length > 0 && (
+                <div className="exports" style={{ marginTop: 8 }}>
+                  <button type="button" onClick={exportBoqExcel}>
+                    {t('boq.export')} ({boq.length})
+                  </button>
+                  <button type="button" className="ghost" onClick={() => setTab('boq')}>
+                    {t('tab.boq')} →
+                  </button>
+                </div>
+              )}
               <label className="extras-check">
                 <input type="checkbox" checked={design.includeExtras ?? false} onChange={(e) => setDesign((d) => ({ ...d, includeExtras: e.target.checked }))} />
                 <span>{t(noFlange ? 'extras.includeSeams' : 'extras.include')}</span>

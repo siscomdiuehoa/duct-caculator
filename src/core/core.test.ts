@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createBoqItem, toBoqXlsx } from './boq';
 import { toDxf } from './dxf';
 import { FITTINGS, defaults, getFitting } from './fittings';
 import { fromJson, lowPressureThickness, newDesign, toCsv, toJson, totals } from './io';
@@ -250,6 +251,41 @@ describe('json and csv', () => {
     const d = JSON.parse(toJson(newDesign('cross3')));
     d.params = { W: 400, H: 300, L: 1000, Wb: 300, Lb: 250 };
     expect(fromJson(JSON.stringify(d)).params).toMatchObject({ W1: 400, W2: 300, W3: 400, H: 300, L: 1000, R: 140 });
+  });
+  it('builds BOQ items and exports a valid Excel .xlsx matching the template', () => {
+    const straightTdc = {
+      ...newDesign('straight'),
+      params: { W: 300, H: 300, L: 1110 },
+      flangeType: 'tdc35' as const,
+      flange: 35,
+      includeExtras: true,
+      quantity: 2,
+    };
+    const item1 = createBoqItem(straightTdc);
+    expect(item1.code).toBe('Ống');
+    expect(item1.spec).toContain('300x300');
+    expect(item1.spec).toContain('L1110');
+    expect(item1.spec).toContain('bích TDC 35');
+    expect(item1.material).toBe('Z08-0.58');
+    expect(item1.areaPerPc).toBeCloseTo(1.452, 3);
+    expect(item1.gasketPerPc).toBeCloseTo(2.4, 3);
+    expect(item1.cornersPerPc).toBe(8);
+
+    const item2 = createBoqItem(newDesign('roundStraight'));
+    expect(item2.material).toBe('Inox 304-0.8');
+
+    const bytes = toBoqXlsx([item1, item2]);
+    // Valid ZIP header (PK\x03\x04)
+    expect(bytes[0]).toBe(0x50);
+    expect(bytes[1]).toBe(0x4b);
+    expect(bytes[2]).toBe(0x03);
+    expect(bytes[3]).toBe(0x04);
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain('BẢNG KHỐI LƯỢNG ỐNG GIÓ');
+    expect(text).toContain('Tổng chiều dài gioăng');
+    expect(text).toContain('Ke góc');
+    expect(text).toContain('F4*G4');
+    expect(text).toContain('SUM(H4:H5)');
   });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
