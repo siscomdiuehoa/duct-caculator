@@ -247,10 +247,7 @@ export function App() {
   };
   const addToBoq = () => {
     const item = createBoqItem(current.design);
-    const next = mergeBoqItem(boq, item);
-    saveBoq(next);
-    setNotice(`${t('boq.added')}: ${item.spec} (+${item.quantity})`);
-    setTimeout(() => setNotice((prev) => (prev.startsWith(t('boq.added')) ? '' : prev)), 3000);
+    saveBoq(mergeBoqItem(boq, item));
   };
   const exportBoqExcel = () => {
     if (!boq.length) return;
