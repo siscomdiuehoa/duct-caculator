@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toDxf } from '../core/dxf';
 import { defaults, FITTINGS, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer, type OffsetSDimKey } from '../core/fittings';
-import { DEFAULT_FLANGE, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type Unit } from '../core/io';
+import { DEFAULT_FLANGE, FLANGE_SPECS, lowPressureThickness, newDesign, toCsv, totals, UNITS, type Design, type FlangeType, type Unit } from '../core/io';
 import { flangeLength } from '../core/measure';
 import type { Model } from '../core/types';
 import { translate, type Lang } from '../i18n';
@@ -773,12 +773,25 @@ export function App() {
                   </dd>
                 </div>
                 {design.includeExtras && result.flangeArea > 0 && <div><dt>{t('extras.flangeArea')}</dt><dd>{result.flangeArea.toFixed(3)} <em>m²</em></dd></div>}
+                {design.includeExtras && result.flangeSteelWeight > 0 && <div><dt>{t('flange.steelWeight')}</dt><dd>{result.flangeSteelWeight.toFixed(2)} <em>kg</em></dd></div>}
                 {flange > 0 && flangeLength(model) > 0 && (
                   <div className="wide">
                     <dt>{t('flange.length')}</dt>
                     <dd>
                       {(flangeLength(model) * current.design.quantity / 1e3).toFixed(2)} <em>m</em>
                     </dd>
+                  </div>
+                )}
+                {result.flangeCorners > 0 && (
+                  <div>
+                    <dt>{t('flange.corners')}</dt>
+                    <dd>{result.flangeCorners} <em>{t('flange.pcs')}</em></dd>
+                  </div>
+                )}
+                {result.flangeCleats > 0 && (
+                  <div>
+                    <dt>{t('flange.cleats')}</dt>
+                    <dd>{result.flangeCleats} <em>{t('flange.pcs')}</em></dd>
                   </div>
                 )}
               </dl>
@@ -821,17 +834,49 @@ export function App() {
                   errText={t('err.number')}
                   onChange={(v) => setDesign((d) => ({ ...d, density: v }))}
                 />
-                {!noFlange && <Field
-                  label={t('flange')}
-                  value={design.flange}
-                  factor={1}
-                  step={5}
-                  suffix="mm"
-                  min={0}
-                  max={200}
-                  errText={t('err.number')}
-                  onChange={(v) => setDesign((d) => ({ ...d, flange: v }))}
-                />}
+                {!noFlange && (() => {
+                  const fType: FlangeType = design.flange <= 0 ? 'none' : design.flangeType ?? 'flat';
+                  return <>
+                    <label className="field">
+                      <span>{t('flange.type')}</span>
+                      <select
+                        style={{ width: '100%' }}
+                        value={fType}
+                        onChange={(e) => {
+                          const next = e.target.value as FlangeType;
+                          const spec = FLANGE_SPECS[next];
+                          setDesign((d) => ({
+                            ...d,
+                            flangeType: next,
+                            flange: next === 'flat' ? (d.flange > 0 ? d.flange : DEFAULT_FLANGE) : spec.widthMm,
+                          }));
+                        }}
+                      >
+                        <option value="flat">{t('flange.flat')}</option>
+                        <option value="tdc35">{t('flange.tdc35')}</option>
+                        <option value="tdc30">{t('flange.tdc30')}</option>
+                        <option value="tdf">{t('flange.tdf')}</option>
+                        <option value="v30">{t('flange.v30')}</option>
+                        <option value="v40">{t('flange.v40')}</option>
+                        <option value="v50">{t('flange.v50')}</option>
+                        <option value="none">{t('flange.none')}</option>
+                      </select>
+                    </label>
+                    {fType === 'flat' && (
+                      <Field
+                        label={t('flange')}
+                        value={design.flange}
+                        factor={1}
+                        step={5}
+                        suffix="mm"
+                        min={0}
+                        max={200}
+                        errText={t('err.number')}
+                        onChange={(v) => setDesign((d) => ({ ...d, flange: v, flangeType: v === 0 ? 'none' : 'flat' }))}
+                      />
+                    )}
+                  </>;
+                })()}
               </div>
               <p className="muted">{automaticThickness !== null ? t('thickness.auto') : t('thickness.manual')}</p>
               {!noFlange && <p className="muted">{t('flange.note')}</p>}

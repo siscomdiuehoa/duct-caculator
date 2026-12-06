@@ -35,6 +35,20 @@ describe('area and weight', () => {
     expect(toCsv(d, 'Straight')).toContain('"quantity",2');
     expect(totals({ ...d, includeExtras: false }).sheetArea).toBeCloseTo(2.8);
   });
+  it('calculates TDC 35 folded strip, corners, cleats and V40 steel weight', () => {
+    const base = { ...newDesign('straight'), params: { W: 800, H: 400, L: 1000 }, includeExtras: true };
+    const tdc = totals({ ...base, flangeType: 'tdc35', flange: 35 });
+    // Perimeter of 2 openings = 2 * 2 * (800 + 400) = 4.8 m; 50 mm strip -> 0.24 m2; 8 corners; 4 long 800mm edges * 3 cleats = 12.
+    expect(tdc.flangeLength).toBeCloseTo(4.8, 5);
+    expect(tdc.flangeArea).toBeCloseTo(0.24, 5);
+    expect(tdc.flangeCorners).toBe(8);
+    expect(tdc.flangeCleats).toBe(12);
+    expect(tdc.gasketLength).toBeCloseTo(4.8, 5);
+    const v40 = totals({ ...base, flangeType: 'v40', flange: 40 });
+    expect(v40.flangeArea).toBe(0);
+    expect(v40.flangeSteelWeight).toBeCloseTo(4.8 * 2.42, 4);
+    expect(v40.flangeCorners).toBe(0);
+  });
   it('straight 400x300x1000', () => {
     expect(area(build('straight'))).toBeCloseTo(1_400_000, 6);
     expect(weightKg(build('straight'), 0.8, 7850)).toBeCloseTo(8.792, 6);

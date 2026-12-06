@@ -1,6 +1,29 @@
 import { defaults, getFitting, solveOffsetS, solveSilencer } from './fittings';
-import { area, flangeLength, flanges } from './measure';
+import { area, dist, flangeLength, flangedOpenings, flanges } from './measure';
 import type { Params } from './types';
+
+export type FlangeType = 'flat' | 'tdc35' | 'tdc30' | 'tdf' | 'v30' | 'v40' | 'v50' | 'none';
+
+export interface FlangeSpec {
+  widthMm: number;
+  /** Strip width (mm) folded from duct sheet per opening perimeter (TDC). */
+  stripMm: number;
+  /** Profile steel weight (kg/m) for separate angle/TDF bars. */
+  kgPerM: number;
+  /** Uses 4 pressed corners + cleats per rectangular opening. */
+  hasCorners: boolean;
+}
+
+export const FLANGE_SPECS: Record<FlangeType, FlangeSpec> = {
+  flat: { widthMm: 32, stripMm: 0, kgPerM: 0, hasCorners: false },
+  tdc35: { widthMm: 35, stripMm: 50, kgPerM: 0, hasCorners: true },
+  tdc30: { widthMm: 30, stripMm: 45, kgPerM: 0, hasCorners: true },
+  tdf: { widthMm: 30, stripMm: 0, kgPerM: 0.75, hasCorners: true },
+  v30: { widthMm: 30, stripMm: 0, kgPerM: 1.36, hasCorners: false },
+  v40: { widthMm: 40, stripMm: 0, kgPerM: 2.42, hasCorners: false },
+  v50: { widthMm: 50, stripMm: 0, kgPerM: 3.77, hasCorners: false },
+  none: { widthMm: 0, stripMm: 0, kgPerM: 0, hasCorners: false },
+};
 
 export interface Design {
   fitting: string;
@@ -9,6 +32,7 @@ export interface Design {
   density: number;
   quantity: number;
   includeExtras: boolean;
+  flangeType?: FlangeType;
   flangeKgPerM: number;
   seamAllowanceMm: number;
   seamLengthM: number;
@@ -50,17 +74,58 @@ export function newDesign(fitting: string): Design {
   const thickness = lowPressureThickness(fitting, params) ?? (isRound || fitting === 'plenumCT14' ? 0.8 : DEFAULT_THICKNESS);
   const density = isRound && fitting !== 'roundSilencer' ? 7930 : DEFAULT_DENSITY;
   const flange = isNoFlange ? 0 : DEFAULT_FLANGE;
-  return { fitting, params, thickness, density, flange, quantity: 1, includeExtras: false, flangeKgPerM: 0, seamAllowanceMm: 0, seamLengthM: 0 };
+  const flangeType: FlangeType = isNoFlange ? 'none' : 'flat';
+  return { fitting, params, thickness, density, flange, flangeType, quantity: 1, includeExtras: false, flangeKgPerM: 0, seamAllowanceMm: 0, seamLengthM: 0 };
 }
 
-/** Approximate flange as a flat sheet ring of the same thickness as the duct. */
+/** Compute sheet area, weight, flange steel, and TDC/TDF hardware (corners, cleats, gasket). */
 export function totals(d: Design) {
   const model = getFitting(d.fitting)!.build(d.params);
   const qty = d.quantity;
+  const fType: FlangeType = d.flange <= 0 ? 'none' : d.flangeType ?? 'flat';
+  const spec = FLANGE_SPECS[fType] ?? FLANGE_SPECS.flat;
+  const rectOpenings = flangedOpenings(model).filter((o) => o.length === 4);
   const flangeM = d.flange > 0 ? flangeLength(model) / 1000 : 0;
   const seamArea = d.includeExtras ? d.seamAllowanceMm / 1000 * d.seamLengthM : 0;
-  const rings = d.includeExtras ? flanges(model, d.flange) : [];
-  const flangeArea = rings.length ? area({ ...model, panels: rings }) / 1e6 : 0;
+
+  let flangeArea = 0;
+  let flangeSteelWeight = 0;
+  if (d.includeExtras && d.flange > 0 && flangeM > 0) {
+    if (spec.stripMm > 0) {
+      // TDC folded directly from duct sheet (~45-50 mm strip per opening perimeter).
+      flangeArea = flangeM * (spec.stripMm / 1000);
+    } else if (spec.kgPerM > 0) {
+      // Separate bar flange (TDF or V30/V40/V50 steel angle).
+      flangeSteelWeight = flangeM * spec.kgPerM;
+    } else if (fType === 'flat') {
+      const rings = flanges(model, d.flange);
+      flangeArea = rings.length ? area({ ...model, panels: rings }) / 1e6 : 0;
+    }
+  }
+
+  const flangeCorners = spec.hasCorners && d.flange > 0 ? rectOpenings.length * 4 : 0;
+  const flangeCleats =
+    spec.hasCorners && d.flange > 0
+      ? rectOpenings.reduce(
+          (sum, loop) =>
+            sum +
+            loop.reduce((s, p, i) => {
+              const len = dist(p, loop[(i + 1) % loop.length]);
+              return s + (len > 450 ? Math.max(1, Math.floor(len / 200) - 1) : 0);
+            }, 0),
+          0,
+        )
+      : 0;
+  const gasketLength = flangeM;
+  const hw = {
+    flangeArea: flangeArea * qty,
+    flangeLength: flangeM * qty,
+    flangeSteelWeight: flangeSteelWeight * qty,
+    flangeCorners: flangeCorners * qty,
+    flangeCleats: flangeCleats * qty,
+    gasketLength: gasketLength * qty,
+  };
+
   if (d.fitting === 'silencer') {
     const sol = solveSilencer(d.params);
     const casingPanels = model.panels.filter((p) => !p.name.startsWith('baffle-') && !p.name.startsWith('insulation-'));
@@ -71,7 +136,7 @@ export function totals(d: Design) {
     const coreSheetThick = d.params.coreSheetThick ?? 0.4;
     const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + baffleArea * coreSheetThick) / 1000 * d.density;
     const woolWeight = sol ? sol.coreVolumeM3 * (d.params.coreDensity ?? 32) + sol.insVolumeM3 * (d.params.insDensity ?? 40) : 0;
-    return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
+    return { sheetArea: sheetArea * qty, weight: (steelWeight + woolWeight + flangeSteelWeight) * qty, ...hw };
   }
   if (d.fitting === 'rectSilencer') {
     const perfPanels = model.panels.filter((p) => p.name.startsWith('perf-'));
@@ -85,7 +150,7 @@ export function totals(d: Design) {
     const woolVolM3 = (((d.params.W + 2 * t) * (d.params.H + 2 * t) - d.params.W * d.params.H) * d.params.L) / 1e9;
     const steelWeight = ((casingArea + seamArea + flangeArea) * d.thickness + perfArea * (1 - openFrac) * perfThick) / 1000 * d.density;
     const woolWeight = woolVolM3 * (d.params.woolDensity ?? 48);
-    return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: (steelWeight + woolWeight) * qty, flangeLength: flangeM * qty };
+    return { sheetArea: sheetArea * qty, weight: (steelWeight + woolWeight + flangeSteelWeight) * qty, ...hw };
   }
   if (d.fitting === 'roundSilencer') {
     const perfPanels = model.panels.filter((p) => p.name.startsWith('perf-'));
@@ -101,15 +166,15 @@ export function totals(d: Design) {
     const woolVolM3 = (Math.PI * (rOut * rOut - r * r + rPod * rPod) * d.params.L) / 1e9;
     const steelWeight = ((casingArea + seamArea) * d.thickness + perfArea * (1 - openFrac) * perfThick) / 1000 * d.density;
     const woolWeight = woolVolM3 * (d.params.woolDensity ?? 48);
-    return { sheetArea: sheetArea * qty, flangeArea: 0, weight: (steelWeight + woolWeight) * qty, flangeLength: 0 };
+    return { sheetArea: sheetArea * qty, weight: (steelWeight + woolWeight) * qty, ...hw };
   }
   const vanePanels = d.fitting === 'squareElbow' && d.params.vanes > 0 ? model.panels.filter((p) => p.name.startsWith('vane-')) : [];
   const vaneArea = vanePanels.length ? area({ ...model, panels: vanePanels }) / 1e6 : 0;
   const bodyArea = area(model) / 1e6 - vaneArea;
   const sheetArea = bodyArea + vaneArea + seamArea + flangeArea;
   const vaneThickness = d.params.vaneThickness ?? d.thickness;
-  const weight = ((bodyArea + seamArea + flangeArea) * d.thickness + vaneArea * vaneThickness) / 1000 * d.density;
-  return { sheetArea: sheetArea * qty, flangeArea: flangeArea * qty, weight: weight * qty, flangeLength: flangeM * qty };
+  const weight = ((bodyArea + seamArea + flangeArea) * d.thickness + vaneArea * vaneThickness) / 1000 * d.density + flangeSteelWeight;
+  return { sheetArea: sheetArea * qty, weight: weight * qty, ...hw };
 }
 
 export function toJson(d: Design): string {
@@ -171,7 +236,13 @@ export function fromJson(text: string): Design {
     return v;
   };
   if (o.includeExtras !== undefined && typeof o.includeExtras !== 'boolean') throw new Error('bad extras flag');
-  return { fitting: f.id, params, thickness: o.thickness, density: o.density, flange, quantity, includeExtras: o.includeExtras === true, flangeKgPerM: extra('flangeKgPerM'), seamAllowanceMm: extra('seamAllowanceMm'), seamLengthM: extra('seamLengthM') };
+  const flangeType: FlangeType =
+    typeof o.flangeType === 'string' && o.flangeType in FLANGE_SPECS
+      ? (o.flangeType as FlangeType)
+      : flange === 0
+        ? 'none'
+        : 'flat';
+  return { fitting: f.id, params, thickness: o.thickness, density: o.density, flange, flangeType, quantity, includeExtras: o.includeExtras === true, flangeKgPerM: extra('flangeKgPerM'), seamAllowanceMm: extra('seamAllowanceMm'), seamLengthM: extra('seamLengthM') };
 }
 
 /** Result sheet as CSV (with BOM so Excel reads UTF-8). All lengths in mm. */
@@ -214,9 +285,14 @@ export function toCsv(d: Design, name: string): string {
     ['include flange and seam', d.includeExtras ? 1 : 0],
     ['seam allowance width (mm)', d.seamAllowanceMm],
     ['seam length per item (m)', d.seamLengthM],
+    ['flange type', d.flangeType ?? (d.flange > 0 ? 'flat' : 'none')],
     ['flange width (mm)', d.flange],
     ['flange length (m)', +result.flangeLength.toFixed(3)],
     ['flange sheet area (m2)', +result.flangeArea.toFixed(4)],
+    ['flange steel weight (kg)', +result.flangeSteelWeight.toFixed(3)],
+    ['flange corners (pcs)', result.flangeCorners],
+    ['flange cleats (pcs)', result.flangeCleats],
+    ['gasket length (m)', +result.gasketLength.toFixed(3)],
     ['sheet area (m2)', +result.sheetArea.toFixed(4)],
     ['weight (kg)', +result.weight.toFixed(3)],
   ];
