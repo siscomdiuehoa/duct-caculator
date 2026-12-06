@@ -403,9 +403,9 @@ export function toBoqXlsx(rawItems: BoqItem[]): Uint8Array {
     `<numFmt numFmtId="166" formatCode="#,##0.00"/>` +
     `</numFmts>` +
     `<fonts count="3">` +
-    `<font><sz val="11"/><name val="Arial"/></font>` +
-    `<font><b/><sz val="14"/><name val="Arial"/></font>` +
-    `<font><b/><sz val="11"/><name val="Arial"/></font>` +
+    `<font><sz val="11"/><name val="Roboto"/></font>` +
+    `<font><b/><sz val="14"/><name val="Roboto"/></font>` +
+    `<font><b/><sz val="11"/><name val="Roboto"/></font>` +
     `</fonts>` +
     `<fills count="4">` +
     `<fill><patternFill patternType="none"/></fill>` +
