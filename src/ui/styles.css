@@ -1378,3 +1378,36 @@ html.embed body {
     box-shadow: none;
   }
 }
+
+/* Full-screen toggle in the 3D toolbar. */
+.fullscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fullscreen-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 520px) {
+  .fullscreen-btn span {
+    display: none;
+  }
+  .fullscreen-btn {
+    padding: 6px 9px;
+  }
+}
+/* In full screen the app owns the whole screen: drop embed-only sizing. */
+:fullscreen body {
+  overflow: auto;
+}

@@ -126,6 +126,32 @@ export function App() {
   const [showDims, setShowDims] = useState(true);
   const [showHardDims, setShowHardDims] = useState(false);
   const [hideShell, setHideShell] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  // Full screen shows the whole three-column layout (parameters, 3D and every 2D projection).
+  // Where the browser cannot (iPhone Safari, or an iframe without allowfullscreen), open the app
+  // on its own in a new tab instead.
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const root = document.documentElement;
+    if (document.fullscreenEnabled && root.requestFullscreen) {
+      root.requestFullscreen().catch(() => openStandalone());
+    } else {
+      openStandalone();
+    }
+  };
+  const openStandalone = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('embed');
+    window.open(url.toString(), '_blank', 'noopener');
+  };
   const [boq, setBoq] = useState<BoqItem[]>(() => {
     const v = load<unknown>('boq', []);
     return Array.isArray(v) ? consolidateBoq(v as BoqItem[]) : [];
@@ -319,6 +345,22 @@ export function App() {
                   <span>{t('sq.hideShell')}</span>
                 </label>
               )}
+              <button
+                type="button"
+                className="ghost fullscreen-btn"
+                aria-pressed={fullscreen}
+                title={fullscreen ? t('fs.exit') : t('fs.enter')}
+                onClick={toggleFullscreen}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {fullscreen ? (
+                    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                  ) : (
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  )}
+                </svg>
+                <span>{fullscreen ? t('fs.exit') : t('fs.enter')}</span>
+              </button>
             </div>
           </div>
           <Viewer3D
