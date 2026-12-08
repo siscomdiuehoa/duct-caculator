@@ -270,7 +270,10 @@ const sameBoqItem = (a: BoqItem, b: BoqItem) =>
   a.unit === b.unit &&
   Math.abs(a.areaPerPc - b.areaPerPc) < 1e-4 &&
   Math.abs(a.gasketPerPc - b.gasketPerPc) < 1e-3 &&
-  a.cornersPerPc === b.cornersPerPc;
+  a.cornersPerPc === b.cornersPerPc &&
+  // Same spec and area can still weigh differently (wool density, vane or perforated sheet
+  // gauge, flange steel), so a row only absorbs items of the same weight per piece.
+  Math.abs(a.weightPerPc - b.weightPerPc) < 1e-3;
 
 /** Merges an item into an existing BOQ list by summing quantity when an identical fitting already exists. */
 export function mergeBoqItem(list: BoqItem[], next: BoqItem): BoqItem[] {

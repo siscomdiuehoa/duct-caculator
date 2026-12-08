@@ -292,6 +292,24 @@ describe('json and csv', () => {
     expect(text).toContain('F4*G4');
     expect(text).toContain('SUM(H4:H5)');
   });
+  it('keeps BOQ rows apart when only the weight per piece differs', () => {
+    const silencer = newDesign('rectSilencer');
+    const light = createBoqItem(silencer);
+    const heavy = createBoqItem({ ...silencer, params: { ...silencer.params, woolDensity: 100 } });
+    expect(heavy.spec).toBe(light.spec);
+    expect(heavy.areaPerPc).toBeCloseTo(light.areaPerPc, 6);
+    expect(heavy.weightPerPc).toBeGreaterThan(light.weightPerPc);
+    const rows = mergeBoqItem([light], heavy);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.weightPerPc)).toEqual([light.weightPerPc, heavy.weightPerPc]);
+
+    const elbow = newDesign('squareElbow');
+    const thin = createBoqItem({ ...elbow, params: { ...elbow.params, vanes: 3, vaneThickness: 1 } });
+    const thick = createBoqItem({ ...elbow, params: { ...elbow.params, vanes: 3, vaneThickness: 2 } });
+    expect(mergeBoqItem([thin], thick)).toHaveLength(2);
+    // Same design still merges into one row.
+    expect(mergeBoqItem([thin], createBoqItem({ ...elbow, params: { ...elbow.params, vanes: 3, vaneThickness: 1 } }))).toHaveLength(1);
+  });
   it('writes weight to csv', () => {
     expect(toCsv(newDesign('straight'), 'Straight')).toContain('"weight (kg)",6.374');
   });

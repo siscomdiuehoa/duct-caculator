@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toDxf } from './dxf';
 import { earcut } from './earcut';
-import { FITTINGS, defaults, getFitting, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer } from './fittings';
+import { FITTINGS, defaults, getFitting, offsetSWithAy, offsetSWithAz, solveOffsetS, solveOffsetSFromAngleA, solveOffsetSLFromDim, solveSilencer } from './fittings';
 import { fromJson, newDesign, toJson, totals } from './io';
 import { area, bounds, edges, flangedOpenings, flangeLength, flanges } from './measure';
 import { project, VIEWS } from './project';
@@ -443,5 +443,27 @@ describe('round flange rim', () => {
   it('stays a true circle, so overall sizes come out round', () => {
     // Neither opening adds a flange to the foot or neck.
     expect(project(build('tapRound'), 'side', 30).w).toBeCloseTo(600, 6);
+  });
+});
+
+describe('Z offset Ay / Az inputs', () => {
+  const base = { ...defaults(getFitting('offsetS')!), W: 500, H: 300, W2: 500, H2: 200, Az: -260 };
+  const ay = (p: Record<string, number>) => p.Az + (p.H - p.H2) / 2;
+
+  it('moves mouth B when Az changes, keeping both mouth sizes', () => {
+    const next = offsetSWithAz(base, -300);
+    expect(next.Az).toBe(-300);
+    expect(next.H2).toBe(200);
+    expect(next.H).toBe(300);
+    expect(next.W2).toBe(500);
+    expect(ay(next)).toBeCloseTo(-250, 9);
+  });
+
+  it('sets the bottom offset Ay by moving mouth B, not by resizing it', () => {
+    const next = offsetSWithAy(base, -100);
+    expect(next.H2).toBe(200);
+    expect(ay(next)).toBeCloseTo(-100, 9);
+    expect(next.Az).toBeCloseTo(-150, 9);
+    expect(solveOffsetS(next as Parameters<typeof solveOffsetS>[0])!.Ay).toBeCloseTo(-100, 9);
   });
 });
