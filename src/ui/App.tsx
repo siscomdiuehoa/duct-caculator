@@ -10,12 +10,7 @@ import { FittingPicker } from './FittingPicker';
 import { Viewer3D, type Preset } from './Viewer3D';
 import { Views2D } from './Views2D';
 
-type Tab = 'params' | 'views' | 'boq' | 'library';
-interface Saved {
-  id: string;
-  name: string;
-  design: Design;
-}
+type Tab = 'params' | 'views' | 'boq';
 
 const STEP: Record<Unit, number> = { mm: 1, cm: 1, m: 0.1, in: 1 };
 const PRESETS: Preset[] = ['iso', 'front', 'side', 'plan'];
@@ -131,16 +126,10 @@ export function App() {
   const [showDims, setShowDims] = useState(true);
   const [showHardDims, setShowHardDims] = useState(false);
   const [hideShell, setHideShell] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [library, setLibrary] = useState<Saved[]>(() => {
-    const v = load<unknown>('library', []);
-    return Array.isArray(v) ? (v as Saved[]) : [];
-  });
   const [boq, setBoq] = useState<BoqItem[]>(() => {
     const v = load<unknown>('boq', []);
     return Array.isArray(v) ? consolidateBoq(v as BoqItem[]) : [];
   });
-  const [name, setName] = useState('');
 
   const t = translate(lang);
   useEffect(() => {
@@ -252,10 +241,6 @@ export function App() {
     if (kind === 'csv') download(`${file}.csv`, toCsv(d, t(`f.${d.fitting}`)), 'text/csv');
   };
 
-  const saveLibrary = (next: Saved[]) => {
-    setLibrary(next);
-    setNotice(store('library', next) ? '' : t('lib.off'));
-  };
   const saveBoq = (next: BoqItem[]) => {
     setBoq(next);
     store('boq', next);
@@ -272,15 +257,6 @@ export function App() {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   };
-  const autoName = `${t(`f.${current.design.fitting}`)} ${fitting.params
-    .slice(0, 2)
-    .map((p) => trim(current.design.params[p.key] / factor, 2))
-    .join('×')}`;
-  const addToLibrary = () => {
-    saveLibrary([{ id: Date.now().toString(36), name: name.trim() || autoName, design: current.design }, ...library]);
-    setName('');
-  };
-
   return (
     <>
       <header className="top">
@@ -359,7 +335,7 @@ export function App() {
         </section>
 
         <nav className="tabs seg">
-          {(['params', 'views', 'boq', 'library'] as Tab[]).map((id) => (
+          {(['params', 'views', 'boq'] as Tab[]).map((id) => (
             <button
               key={id}
               type="button"
@@ -373,11 +349,6 @@ export function App() {
         </nav>
 
         <section className="panel card">
-          {notice && (
-            <p className="alert" role="alert">
-              {notice}
-            </p>
-          )}
           {tab === 'boq' ? (
             <>
               <div className="row" style={{ marginTop: 0 }}>
@@ -462,33 +433,6 @@ export function App() {
                   </ul>
                 </>
               )}
-            </>
-          ) : tab === 'library' ? (
-            <>
-              <div className="save-row">
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName} aria-label={t('lib.name')} />
-                <button type="button" className="primary" onClick={addToLibrary}>
-                  {t('lib.save')}
-                </button>
-              </div>
-              {library.length === 0 && <p className="muted">{t('lib.empty')}</p>}
-              <ul className="library">
-                {library.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="open" onClick={() => open(item.design)}>
-                      <strong>{item.name}</strong>
-                      <span>{t(`f.${item.design.fitting}`)}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => window.confirm(t('lib.confirm')) && saveLibrary(library.filter((x) => x.id !== item.id))}
-                    >
-                      {t('lib.delete')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </>
           ) : (
             <>
