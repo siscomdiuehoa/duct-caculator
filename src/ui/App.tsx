@@ -376,7 +376,14 @@ export function App() {
           <p className="hint">{t('hint')}</p>
         </section>
 
-        <nav className="tabs seg">
+        <nav
+          className="tabs seg"
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+            e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+          }}
+        >
           {(['params', 'views', 'boq'] as Tab[]).map((id) => (
             <button
               key={id}

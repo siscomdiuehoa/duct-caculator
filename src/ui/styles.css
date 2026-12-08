@@ -1186,61 +1186,6 @@ body {
   }
 }
 
-/* Thanh tab: trong suốt mặc định, rê chuột vào hiện kính xanh */
-.tabs.seg {
-  background: transparent;
-  border: 1px solid transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-}
-.tabs.seg button {
-  color: var(--muted);
-  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-}
-.tabs.seg button:hover {
-  color: var(--ink);
-  background: rgba(0, 0, 0, 0.05);
-}
-.tabs.seg button.on,
-.layout[data-tab='views'] .tabs .tab-params {
-  color: var(--accent-deep);
-  background: var(--accent-soft);
-  box-shadow: none;
-}
-@media (hover: hover) {
-  .tabs.seg:hover,
-  .tabs.seg:has(:focus-visible) {
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    background: linear-gradient(180deg, rgba(0, 182, 90, 0.86) 0%, rgba(0, 150, 73, 0.86) 100%);
-    border-color: rgba(255, 255, 255, 0.35);
-    box-shadow: 0 10px 26px rgba(0, 140, 70, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  }
-  .tabs.seg:hover button,
-  .tabs.seg:has(:focus-visible) button {
-    color: rgba(255, 255, 255, 0.88);
-  }
-  .tabs.seg:hover button:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
-  }
-  .tabs.seg:hover button.on,
-  .tabs.seg:has(:focus-visible) button.on,
-  .layout[data-tab='views'] .tabs.seg:hover .tab-params {
-    color: var(--accent-deep);
-    background: rgba(255, 255, 255, 0.95);
-    box-shadow: 0 2px 6px rgba(0, 60, 30, 0.18);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tabs.seg,
-  .tabs.seg button {
-    transition: none;
-  }
-}
-
 /* Khối Kết quả: 4 ô (Số lượng, Thêm vào bảng tính, Xuất Excel, Bảng tính) cùng kích thước, lưới 2×2. */
 .boq-actions,
 .exports {
@@ -1371,12 +1316,6 @@ html.embed body {
   .view svg {
     max-height: 260px;
   }
-  .layout[data-tab='views'] .tabs.seg:hover .tab-params,
-  .layout[data-tab='views'] .tabs.seg:has(:focus-visible) .tab-params {
-    background: transparent;
-    color: rgba(255, 255, 255, 0.88);
-    box-shadow: none;
-  }
 }
 
 /* Full-screen toggle in the 3D toolbar. */
@@ -1410,4 +1349,80 @@ html.embed body {
 /* In full screen the app owns the whole screen: drop embed-only sizing. */
 :fullscreen body {
   overflow: auto;
+}
+
+/* Thanh tab chính: ô trắng như các ô "Quy trình triển khai" trên siscom.vn; rê chuột hiện quầng
+ * sáng xanh mờ đi theo con trỏ (--mx/--my do App cập nhật) và bóng xanh nhẹ. */
+.tabs.seg {
+  position: relative;
+  overflow: hidden;
+  padding: 6px;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid rgba(0, 166, 81, 0.08);
+  border-radius: 16px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.tabs.seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(190px circle at var(--mx, 16%) var(--my, 10%), rgba(0, 166, 82, 0.42), rgba(95, 208, 160, 0.26) 45%, transparent 72%);
+  filter: blur(16px);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.tabs.seg > * {
+  position: relative;
+  z-index: 1;
+}
+.tabs.seg:hover {
+  box-shadow: 0 10px 30px rgba(0, 166, 82, 0.1);
+}
+.tabs.seg:hover::after {
+  opacity: 1;
+}
+.tabs.seg button,
+.tabs.seg:hover button {
+  min-height: 40px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: none;
+  transition: color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+.tabs.seg button:hover,
+.tabs.seg:hover button:hover {
+  background: transparent;
+  color: var(--accent-deep);
+  transform: translateY(-2px);
+}
+.tabs.seg button.on,
+.tabs.seg:hover button.on,
+.layout[data-tab='views'] .tabs .tab-params {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  box-shadow: none;
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .layout[data-tab='views'] .tabs .tab-params {
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabs.seg,
+  .tabs.seg::after,
+  .tabs.seg button {
+    transition: none;
+  }
 }
