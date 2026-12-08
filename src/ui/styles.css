@@ -889,7 +889,7 @@ select:hover {
   color: #7ee2a8;
 }
 
-@media (max-width: 999px) {
+@media (max-width: 899px) {
   .brand span,
   .check span {
     display: none;
@@ -923,7 +923,7 @@ select:hover {
     letter-spacing: 0.02em;
   }
 }
-@media (min-width: 1000px) {
+@media (min-width: 900px) {
   #root {
     display: flex;
     flex-direction: column;
@@ -1327,16 +1327,54 @@ html.embed .site-foot {
 html.embed body {
   background-attachment: scroll;
 }
-@media (min-width: 1000px) {
+@media (min-width: 900px) {
   html.embed .layout {
     padding-top: 12px;
   }
 }
-@media (max-width: 999px) {
+@media (max-width: 899px) {
   /* Inside an auto-height iframe the viewport grows with the content, so vh units would feed back. */
   html.embed .viewer {
     position: relative;
     top: auto;
     height: 380px;
+  }
+}
+
+/* Medium frames (900–1279px, e.g. the app inside a blog post column): two columns, parameters
+ * beside the 3D view; the 2D projections move into their own tab instead of a third column. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .layout {
+    grid-template-columns: minmax(320px, 40%) minmax(0, 1fr);
+    grid-template-areas: 'tabs viewer' 'panel viewer';
+  }
+  .tabs .tab-views {
+    display: block;
+  }
+  .views {
+    display: none;
+  }
+  .layout[data-tab='views'] .panel {
+    display: none;
+  }
+  .layout[data-tab='views'] .views {
+    grid-area: panel;
+    display: grid;
+    align-content: start;
+    overflow: auto;
+  }
+  .layout[data-tab='views'] .tabs .tab-params {
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+  .view svg {
+    max-height: 260px;
+  }
+  .layout[data-tab='views'] .tabs.seg:hover .tab-params,
+  .layout[data-tab='views'] .tabs.seg:has(:focus-visible) .tab-params {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.88);
+    box-shadow: none;
   }
 }
