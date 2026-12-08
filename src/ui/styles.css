@@ -1318,3 +1318,17 @@ body {
     padding-left: 12px;
   }
 }
+
+/* Embedded mode (?embed=1): the host page provides header, footer and hotline. */
+html.embed .top,
+html.embed .site-foot {
+  display: none;
+}
+html.embed body {
+  background-attachment: scroll;
+}
+@media (min-width: 1000px) {
+  html.embed .layout {
+    padding-top: 12px;
+  }
+}
