@@ -10,12 +10,7 @@ import { FittingPicker } from './FittingPicker';
 import { Viewer3D, type Preset } from './Viewer3D';
 import { Views2D } from './Views2D';
 
-type Tab = 'params' | 'views' | 'boq' | 'library';
-interface Saved {
-  id: string;
-  name: string;
-  design: Design;
-}
+type Tab = 'params' | 'views' | 'boq';
 
 const STEP: Record<Unit, number> = { mm: 1, cm: 1, m: 0.1, in: 1 };
 const PRESETS: Preset[] = ['iso', 'front', 'side', 'plan'];
@@ -131,16 +126,36 @@ export function App() {
   const [showDims, setShowDims] = useState(true);
   const [showHardDims, setShowHardDims] = useState(false);
   const [hideShell, setHideShell] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [library, setLibrary] = useState<Saved[]>(() => {
-    const v = load<unknown>('library', []);
-    return Array.isArray(v) ? (v as Saved[]) : [];
-  });
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  // Full screen shows the whole three-column layout (parameters, 3D and every 2D projection).
+  // Where the browser cannot (iPhone Safari, or an iframe without allowfullscreen), open the app
+  // on its own in a new tab instead.
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const root = document.documentElement;
+    if (document.fullscreenEnabled && root.requestFullscreen) {
+      root.requestFullscreen().catch(() => openStandalone());
+    } else {
+      openStandalone();
+    }
+  };
+  const openStandalone = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('embed');
+    window.open(url.toString(), '_blank', 'noopener');
+  };
   const [boq, setBoq] = useState<BoqItem[]>(() => {
     const v = load<unknown>('boq', []);
     return Array.isArray(v) ? consolidateBoq(v as BoqItem[]) : [];
   });
-  const [name, setName] = useState('');
 
   const t = translate(lang);
   useEffect(() => {
@@ -252,10 +267,6 @@ export function App() {
     if (kind === 'csv') download(`${file}.csv`, toCsv(d, t(`f.${d.fitting}`)), 'text/csv');
   };
 
-  const saveLibrary = (next: Saved[]) => {
-    setLibrary(next);
-    setNotice(store('library', next) ? '' : t('lib.off'));
-  };
   const saveBoq = (next: BoqItem[]) => {
     setBoq(next);
     store('boq', next);
@@ -272,26 +283,21 @@ export function App() {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   };
-  const autoName = `${t(`f.${current.design.fitting}`)} ${fitting.params
-    .slice(0, 2)
-    .map((p) => trim(current.design.params[p.key] / factor, 2))
-    .join('×')}`;
-  const addToLibrary = () => {
-    saveLibrary([{ id: Date.now().toString(36), name: name.trim() || autoName, design: current.design }, ...library]);
-    setName('');
-  };
-
   return (
     <>
       <header className="top">
         <div className="brand">
           <img src="./icon.svg" alt="" width="34" height="34" />
           <div>
-            <strong>SISCOM Duct</strong>
+            <strong><b>SISCOM</b> Duct</strong>
             <span>{t('tagline')}</span>
           </div>
         </div>
         <div className="prefs">
+          <a className="hotline" href="tel:0969777854" aria-label="Hotline 0969.777.854">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
+            <span>0969.777.854</span>
+          </a>
           <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)} aria-label={t('unit')}>
             {Object.keys(UNITS).map((u) => (
               <option key={u}>{u}</option>
@@ -339,6 +345,22 @@ export function App() {
                   <span>{t('sq.hideShell')}</span>
                 </label>
               )}
+              <button
+                type="button"
+                className="ghost fullscreen-btn"
+                aria-pressed={fullscreen}
+                title={fullscreen ? t('fs.exit') : t('fs.enter')}
+                onClick={toggleFullscreen}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {fullscreen ? (
+                    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                  ) : (
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  )}
+                </svg>
+                <span>{fullscreen ? t('fs.exit') : t('fs.enter')}</span>
+              </button>
             </div>
           </div>
           <Viewer3D
@@ -354,8 +376,15 @@ export function App() {
           <p className="hint">{t('hint')}</p>
         </section>
 
-        <nav className="tabs seg">
-          {(['params', 'views', 'boq', 'library'] as Tab[]).map((id) => (
+        <nav
+          className="tabs seg"
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+            e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+          }}
+        >
+          {(['params', 'views', 'boq'] as Tab[]).map((id) => (
             <button
               key={id}
               type="button"
@@ -369,11 +398,6 @@ export function App() {
         </nav>
 
         <section className="panel card">
-          {notice && (
-            <p className="alert" role="alert">
-              {notice}
-            </p>
-          )}
           {tab === 'boq' ? (
             <>
               <div className="row" style={{ marginTop: 0 }}>
@@ -458,33 +482,6 @@ export function App() {
                   </ul>
                 </>
               )}
-            </>
-          ) : tab === 'library' ? (
-            <>
-              <div className="save-row">
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName} aria-label={t('lib.name')} />
-                <button type="button" className="primary" onClick={addToLibrary}>
-                  {t('lib.save')}
-                </button>
-              </div>
-              {library.length === 0 && <p className="muted">{t('lib.empty')}</p>}
-              <ul className="library">
-                {library.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="open" onClick={() => open(item.design)}>
-                      <strong>{item.name}</strong>
-                      <span>{t(`f.${item.design.fitting}`)}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => window.confirm(t('lib.confirm')) && saveLibrary(library.filter((x) => x.id !== item.id))}
-                    >
-                      {t('lib.delete')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </>
           ) : (
             <>
@@ -1008,6 +1005,10 @@ export function App() {
           <Views2D model={displayModel} flange={flange} title={(id) => t(`view.${id}`)} dimText={dimText} />
         </section>
       </main>
+      <footer className="site-foot">
+        <span>© {new Date().getFullYear()} SISCOM · Your Solid Partner</span>
+        <a href="https://siscom.vn/" target="_blank" rel="noreferrer">siscom.vn</a>
+      </footer>
     </>
   );
 }

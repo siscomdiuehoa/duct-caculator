@@ -1,17 +1,27 @@
+/*
+ * SISCOM Duct — draft theme.
+ * Layout language from daikin.com.vn (airy #f5f5f7 canvas, white rounded cards, floating
+ * frosted header, pill buttons) carrying the siscom.vn identity (Roboto, brand green #00a651,
+ * green category bar, uppercase bold section labels, dark grey footer).
+ * Drawing areas keep the AutoCAD model-space colours.
+ */
 :root {
-  /* Airy Daikin-style frosted glass palette with SISCOM brand green (#00a651). */
-  --bg: #eef7f2;
-  --soft: rgba(240, 249, 244, 0.72);
-  --card: rgba(255, 255, 255, 0.76);
-  --ink: #053426;
-  --muted: #4b685e;
-  --line: rgba(0, 166, 81, 0.2);
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --soft: #f5f5f7;
+  --card: #ffffff;
+  --ink: #1d1d1f;
+  --muted: #5c5f67;
+  --faint: #8a8d94;
+  --line: #e3e4e8;
+  --line-strong: #d2d3d8;
   --accent: #00a651;
-  --accent-dark: #008540;
-  --accent-soft: rgba(0, 166, 81, 0.11);
-  --glass-shine: rgba(255, 255, 255, 0.88);
-  --warn: #b3261e;
-  --warn-soft: #fbeceb;
+  --accent-dark: #008a43;
+  --accent-deep: #00703a;
+  --accent-soft: #e8f6ee;
+  --foot: #4d4d4d;
+  --warn: #c4291c;
+  --warn-soft: #fdeeec;
   --dim: #c2410c;
   /* Drawing colours follow AutoCAD: model-space background and colour index 4, 2, 3, 7. */
   --cad-bg: #212830;
@@ -19,7 +29,10 @@
   --cad-flange: #ffff00;
   --cad-dim: #00ff00;
   --cad-text: #ffffff;
-  --radius: 14px;
+  --radius: 18px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --shadow-lift: 0 2px 4px rgba(16, 24, 40, 0.05), 0 14px 32px rgba(16, 24, 40, 0.1);
   font-family: 'Roboto', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   color: var(--ink);
 }
@@ -28,13 +41,10 @@
 }
 body {
   margin: 0;
-  background:
-    radial-gradient(circle at 12% 10%, rgba(0, 166, 81, 0.14), transparent 36%),
-    radial-gradient(circle at 88% 18%, rgba(51, 204, 102, 0.11), transparent 38%),
-    linear-gradient(155deg, #f5fbf8 0%, #e9f6ef 52%, #f4faf7 100%);
-  background-attachment: fixed;
+  background: var(--bg);
   font-size: 15px;
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 button,
 input,
@@ -42,70 +52,72 @@ select {
   font: inherit;
   color: inherit;
 }
+
+/* Buttons: Daikin pill shapes, SISCOM green as the primary action. */
 button {
   cursor: pointer;
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(238, 250, 243, 0.64) 100%);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  border-radius: 12px;
-  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 9px 18px;
   min-height: 40px;
-  box-shadow:
-    0 2px 8px rgba(5, 52, 38, 0.06),
-    inset 0 1px 0 var(--glass-shine);
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease, color 0.18s ease;
+  font-weight: 500;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
 }
 button:hover {
-  border-color: rgba(0, 166, 81, 0.55);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(0, 166, 81, 0.12) 100%);
-  box-shadow:
-    0 6px 16px rgba(0, 166, 81, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  transform: translateY(-1px);
-}
-button:active {
-  transform: translateY(0);
+  border-color: var(--accent);
+  color: var(--accent-dark);
 }
 button.primary {
-  background: linear-gradient(180deg, rgba(0, 186, 91, 0.92) 0%, rgba(0, 152, 74, 0.88) 100%);
-  border-color: rgba(255, 255, 255, 0.36);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow:
-    0 6px 18px rgba(0, 166, 81, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(0, 166, 81, 0.22);
 }
 button.primary:hover {
-  background: linear-gradient(180deg, rgba(0, 200, 98, 0.96) 0%, rgba(0, 166, 81, 0.94) 100%);
-  border-color: rgba(255, 255, 255, 0.55);
-  box-shadow:
-    0 8px 22px rgba(0, 166, 81, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(0, 166, 81, 0.3);
 }
 button.ghost {
-  border-color: rgba(0, 166, 81, 0.16);
-  background: rgba(255, 255, 255, 0.48);
+  border-color: transparent;
+  background: var(--soft);
   color: var(--accent-dark);
-  padding: 5px 10px;
+  padding: 5px 14px;
   min-height: 32px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  font-size: 13px;
 }
 button.ghost:hover {
-  background: rgba(0, 166, 81, 0.12);
-  border-color: rgba(0, 166, 81, 0.42);
-  box-shadow: 0 4px 12px rgba(0, 166, 81, 0.14);
+  background: var(--accent-soft);
+  border-color: transparent;
 }
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* SISCOM-style section labels: uppercase, bold, short green bar. */
 h2 {
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  position: relative;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--muted);
-  margin: 20px 0 8px;
+  color: var(--ink);
+  margin: 24px 0 10px;
+  padding-left: 12px;
+}
+h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 h2:first-child {
   margin-top: 0;
@@ -117,27 +129,29 @@ h2:first-child {
 }
 .card {
   background: var(--card);
-  backdrop-filter: blur(16px) saturate(155%);
-  -webkit-backdrop-filter: blur(16px) saturate(155%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow:
-    0 8px 24px rgba(5, 52, 38, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow);
 }
 
+/* Floating frosted header (Daikin) with SISCOM wordmark and hotline. */
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 18px;
-  padding-top: max(10px, env(safe-area-inset-top));
-  background: rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  border-bottom: 1px solid rgba(0, 166, 81, 0.16);
-  box-shadow: 0 4px 20px rgba(5, 52, 38, 0.05);
+  margin: 10px 12px 0;
+  margin-top: max(10px, env(safe-area-inset-top));
+  padding: 8px 10px 8px 14px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(16, 24, 40, 0.07);
 }
 .brand {
   display: flex;
@@ -145,10 +159,20 @@ h2:first-child {
   gap: 10px;
   min-width: 0;
 }
+.brand img {
+  border-radius: 9px;
+}
 .brand strong {
   display: block;
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.brand strong b {
+  color: var(--accent);
+  font-weight: 900;
+  letter-spacing: 0.01em;
 }
 .brand span {
   display: block;
@@ -160,66 +184,83 @@ h2:first-child {
 }
 .prefs {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
+.hotline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hotline svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.hotline:hover {
+  background: var(--accent);
+  color: #fff;
+}
 select {
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(240, 250, 244, 0.68) 100%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-radius: 10px;
-  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 8px 12px;
   min-height: 40px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+select:hover {
+  border-color: var(--accent);
 }
 
 .layout {
   display: grid;
   gap: 12px;
-  padding: 12px 16px 24px;
+  padding: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Segmented control (Daikin chip group). */
 .seg {
   display: flex;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.52);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  border: 1px solid rgba(0, 166, 81, 0.18);
-  border-radius: 14px;
+  background: var(--soft);
+  border-radius: 999px;
   padding: 4px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 .seg button {
   flex: 1;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
-  backdrop-filter: none;
   box-shadow: none;
-  border-radius: 10px;
-  min-height: 36px;
-  padding: 6px 10px;
+  border-radius: 999px;
+  min-height: 34px;
+  padding: 6px 14px;
   white-space: nowrap;
+  color: var(--muted);
 }
 .seg button:hover {
-  background: rgba(0, 166, 81, 0.08);
-  border-color: rgba(0, 166, 81, 0.22);
-  transform: none;
-  box-shadow: none;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.6);
 }
 .seg button.on {
-  background: linear-gradient(180deg, rgba(0, 184, 90, 0.18) 0%, rgba(0, 166, 81, 0.1) 100%);
-  border-color: rgba(0, 166, 81, 0.36);
+  background: var(--surface);
   color: var(--accent-dark);
-  font-weight: 600;
-  box-shadow:
-    0 3px 10px rgba(0, 166, 81, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 2px 8px rgba(16, 24, 40, 0.06);
 }
 
 .viewer {
   position: sticky;
-  top: 0;
+  top: 74px;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -241,6 +282,7 @@ select {
   gap: 6px;
   font-size: 13px;
   white-space: nowrap;
+  color: var(--muted);
 }
 .check input {
   width: 18px;
@@ -256,7 +298,7 @@ select {
   touch-action: none;
 }
 .viewer-canvas {
-  background: linear-gradient(180deg, #172d4a 0%, #10213a 100%);
+  background: radial-gradient(120% 90% at 50% 15%, #1e3a5c 0%, #12233b 60%, #0d1a2d 100%);
 }
 .viewer-canvas canvas {
   display: block;
@@ -294,17 +336,44 @@ select {
 .hint {
   display: none;
   margin: 0;
-  padding: 6px 10px;
+  padding: 8px 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--faint);
   border-top: 1px solid var(--line);
 }
 
+/* Main tabs: the SISCOM green category bar. */
+.tabs.seg {
+  gap: 4px;
+  padding: 5px;
+  background: var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 6px 16px rgba(0, 166, 81, 0.2);
+}
+.tabs.seg button {
+  min-height: 38px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tabs.seg button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.tabs.seg button.on {
+  background: #fff;
+  color: var(--accent-deep);
+  box-shadow: 0 2px 6px rgba(0, 60, 30, 0.18);
+}
+
 .panel {
-  padding: 16px;
+  padding: 18px;
 }
 .panel h3 {
-  margin: 14px 0 6px;
+  margin: 16px 0 6px;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -320,8 +389,8 @@ select {
 .hard-dims {
   margin-top: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 10px;
+  border-radius: 12px;
+  padding: 10px 12px;
   background: var(--soft);
 }
 .hard-dims summary {
@@ -332,6 +401,9 @@ select {
   letter-spacing: 0.04em;
   color: var(--muted);
   user-select: none;
+}
+.hard-dims summary:hover {
+  color: var(--accent-dark);
 }
 .hard-dims[open] summary {
   margin-bottom: 8px;
@@ -347,28 +419,35 @@ select {
   margin: 0;
 }
 .panel .boq-actions .quantity-field .input {
-  height: 40px;
+  height: 42px;
 }
 .boq-add-btn {
-  flex: 1 1 160px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 14px;
+  flex: 0 0 auto;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 .boq-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .boq-item {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px;
-  background: var(--soft);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--surface);
   display: grid;
-  gap: 6px;
+  gap: 8px;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.boq-item:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
 }
 .boq-head {
   display: flex;
@@ -376,26 +455,26 @@ select {
   gap: 8px;
 }
 .boq-head strong {
-  font-size: 13px;
+  font-size: 14px;
 }
 .boq-mat {
   margin-right: auto;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 700;
+  color: var(--accent-deep);
   background: var(--accent-soft);
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
 }
 .boq-spec {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
 }
 .boq-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   font-size: 12px;
   color: var(--muted);
@@ -407,29 +486,37 @@ select {
   gap: 4px;
 }
 .boq-qty input {
-  width: 56px;
-  padding: 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card);
+  width: 60px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
 }
 .boq-note {
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 10px;
   font-size: 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.boq-note:focus,
+.boq-qty input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
 }
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 20px;
+  margin-top: 24px;
 }
 .row h2 {
   margin: 0;
 }
+
+/* Fitting picker: Daikin-style dropdown card. */
 .picker {
   position: relative;
 }
@@ -439,12 +526,17 @@ select {
   gap: 10px;
   width: 100%;
   text-align: left;
-  border-color: rgba(0, 166, 81, 0.42);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(0, 166, 81, 0.12) 100%);
-  color: var(--accent-dark);
+  border-radius: 12px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 600;
   padding: 8px 14px;
-  min-height: 46px;
+  min-height: 48px;
+}
+.picker-button:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 .picker-button span {
   flex: 1;
@@ -454,8 +546,8 @@ select {
   width: 16px;
   height: 16px;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
+  stroke: var(--accent);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -480,19 +572,17 @@ select {
   margin: 0;
   padding: 6px;
   list-style: none;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(0, 166, 81, 0.24);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 14px 32px rgba(5, 52, 38, 0.16);
+  box-shadow: var(--shadow-lift);
 }
 .picker-list li {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
   cursor: pointer;
   color: var(--ink);
 }
@@ -504,33 +594,41 @@ select {
 }
 .picker-list li.current {
   background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
+  color: var(--accent-deep);
+  font-weight: 700;
 }
 .picker-list li.current .fitting-icon {
   color: var(--accent);
 }
+
+/* Fields. */
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 12px 10px;
   margin-top: 8px;
 }
 .field span {
   display: block;
   font-size: 13px;
-  margin-bottom: 4px;
+  color: var(--muted);
+  margin-bottom: 5px;
 }
 .field .input {
   display: flex;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  background: var(--card);
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field .input:hover {
+  border-color: #b9bbc2;
 }
 .field .input:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 166, 81, 0.16);
 }
 .field input {
   flex: 1;
@@ -540,74 +638,106 @@ select {
   background: none;
   padding: 9px 4px;
   text-align: right;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   outline: none;
+}
+.field input[readonly] {
+  color: var(--muted);
 }
 .field em {
   font-style: normal;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--faint);
   padding: 0 6px 0 2px;
 }
 .field .input button {
   border: 0;
   border-radius: 0;
-  background: rgba(0, 166, 81, 0.08);
-  backdrop-filter: none;
+  background: var(--soft);
   box-shadow: none;
-  color: var(--accent-dark);
-  width: 34px;
+  color: var(--muted);
+  width: 30px;
+  min-height: 38px;
   padding: 0;
-  font-size: 17px;
+  font-size: 16px;
 }
 .field .input button:hover {
-  background: rgba(0, 166, 81, 0.18);
-  transform: none;
-  box-shadow: none;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
 }
 .field.bad .input {
   border-color: var(--warn);
+  box-shadow: 0 0 0 3px rgba(196, 41, 28, 0.1);
 }
 .field small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--warn);
 }
 .alert {
   background: var(--warn-soft);
   color: var(--warn);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: 12px;
+  padding: 10px 12px;
   margin: 8px 0;
   font-size: 13px;
 }
+.extras-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.extras-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+/* Results: clean Daikin spec rows, key figures in SISCOM green. */
 .result {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  display: block;
   margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 2px 14px;
+  background: var(--surface);
 }
 .result div {
-  background: var(--accent-soft);
-  border-radius: 10px;
-  padding: 10px 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
 }
-.result .wide {
-  grid-column: 1 / -1;
+.result div:last-child {
+  border-bottom: 0;
 }
 .result dt {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .result dd {
   margin: 0;
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.result div:nth-child(-n + 2) dd {
+  font-size: 20px;
+  color: var(--accent-deep);
 }
 .result em {
   font-style: normal;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--faint);
 }
 .exports {
   display: grid;
@@ -625,10 +755,15 @@ select {
 .save-row input {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 10px;
-  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--surface);
+}
+.save-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 166, 81, 0.16);
 }
 .library {
   list-style: none;
@@ -645,9 +780,13 @@ select {
   flex: 1;
   min-width: 0;
   border: 0;
+  border-radius: 10px;
   background: none;
   text-align: left;
-  padding: 10px 0;
+  padding: 10px 8px;
+}
+.library .open:hover {
+  background: var(--soft);
 }
 .library .open span {
   display: block;
@@ -655,25 +794,40 @@ select {
   color: var(--muted);
 }
 
+/* 2D views. */
 .views {
   display: none;
   gap: 12px;
 }
 .view {
   margin: 0;
-  padding: 10px 12px 12px;
+  padding: 12px 14px 14px;
 }
 .view figcaption {
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 4px;
+  position: relative;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  padding-left: 12px;
+}
+.view figcaption::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 .view svg {
   display: block;
   width: 100%;
   max-height: 300px;
   background: var(--cad-bg);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .view line,
 .view path {
@@ -714,109 +868,85 @@ select {
   display: grid;
 }
 
-/* A restrained, compact specification panel for workshop use. */
-.tabs.seg {
-  gap: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid #d5dadd;
-  border-radius: 0;
-}
-.tabs.seg button {
-  min-height: 42px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  color: #68737a;
-}
-.tabs.seg button.on {
-  background: transparent;
-  border-bottom-color: #1f5d70;
-  color: #1f5d70;
-  box-shadow: none;
-}
-.panel.card {
-  border-color: #d5dadd;
-  border-radius: 4px;
-  background: #fff;
-}
-.panel h2 {
-  color: #535f66;
-  letter-spacing: .04em;
-  border-bottom: 1px solid #e2e6e8;
-  padding-bottom: 7px;
-}
-.panel .row {
-  border-bottom: 1px solid #e2e6e8;
-}
-.panel .row h2 { border: 0; padding: 0; }
-.panel .row .ghost { color: #1f5d70; font-size: 13px; }
-.panel .grid { gap: 12px 10px; }
-.panel .field span { color: #303a40; }
-.panel .field .input {
-  border-color: #cbd2d6;
-  border-radius: 4px;
-}
-.panel .field .input:focus-within { border-color: #1f5d70; box-shadow: 0 0 0 1px #1f5d70; }
-.panel .field.bad .input { border-color: var(--warn); }
-.panel .field .input button {
-  width: 27px;
-  min-height: 38px;
-  background: #f5f6f7;
-  color: #647078;
-  font-size: 15px;
-}
-.panel .field .input button:hover { background: #e8edef; color: #1f5d70; }
-.panel .field input { padding: 8px 3px; }
-.panel .field em { color: #68737a; }
-.panel .picker-button {
-  border-color: #cbd2d6;
-  border-radius: 4px;
-  background: #fff;
-  color: #28363d;
-}
-.panel .picker-button:hover { border-color: #1f5d70; }
-.panel .result { display: block; }
-.panel .quantity-field { display: block; max-width: 150px; margin: 10px 0; }
-.extras-check { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 13px; }
-.extras-check input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
-.panel .result div {
+/* SISCOM dark grey footer strip. */
+.site-foot {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
-  background: transparent;
-  border-bottom: 1px solid #edf0f1;
-  border-radius: 0;
+  gap: 12px;
+  padding: 10px 18px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  background: var(--foot);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12.5px;
 }
-.panel .result dt { color: #536068; font-size: 13px; }
-.panel .result dd { color: #202a30; font-size: 16px; font-weight: 600; white-space: nowrap; }
-.panel .result em { font-size: 12px; }
+.site-foot a {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.site-foot a:hover {
+  color: #7ee2a8;
+}
 
-@media (max-width: 999px) {
+@media (max-width: 899px) {
   .brand span,
   .check span {
     display: none;
   }
+  .hotline span {
+    display: none;
+  }
+  .hotline {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
   .viewer-bar .seg button {
-    padding: 6px 8px;
+    padding: 6px 10px;
     font-size: 13px;
   }
 }
-@media (min-width: 1000px) {
-  .layout[data-tab='views'] .tabs .tab-params {
-    background: transparent;
-    border-bottom-color: #1f5d70;
-    color: #1f5d70;
-    font-weight: 600;
+@media (max-width: 420px) {
+  .top {
+    margin: 8px 8px 0;
   }
   .layout {
+    padding: 8px;
+  }
+  .prefs select {
+    padding: 8px 8px;
+  }
+  .tabs.seg button {
+    padding: 6px 6px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+}
+@media (min-width: 900px) {
+  #root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  .top {
+    position: static;
+    flex: none;
+  }
+  .site-foot {
+    flex: none;
+  }
+  .layout[data-tab='views'] .tabs .tab-params {
+    background: #fff;
+    color: var(--accent-deep);
+    box-shadow: 0 2px 6px rgba(0, 60, 30, 0.18);
+  }
+  .layout {
+    flex: 1;
+    min-height: 0;
     grid-template-columns: clamp(360px, 30vw, 560px) minmax(0, 1fr) 350px;
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: 'tabs viewer views' 'panel viewer views';
-    height: calc(100vh - 61px);
-    padding-bottom: 12px;
   }
   .tabs {
     grid-area: tabs;
@@ -835,16 +965,464 @@ select {
     position: static;
     height: auto;
   }
-  .viewer-bar { flex-wrap: wrap; }
-  .viewer-bar .seg { flex-wrap: wrap; }
+  .viewer-bar {
+    flex-wrap: wrap;
+  }
+  .viewer-bar .seg {
+    flex-wrap: wrap;
+  }
   .views,
   .layout[data-tab='views'] .views {
     grid-area: views;
     display: grid;
     align-content: start;
     overflow: auto;
+    padding-bottom: 2px;
   }
   .hint {
     display: block;
+  }
+}
+.brand strong {
+  white-space: nowrap;
+}
+.exports button {
+  border-radius: 14px;
+}
+
+/* ------------------------------------------------------------------
+ * Glass layer (draft v2): soft colour fields behind frosted cards,
+ * Daikin "Perfecting the Air" feel in SISCOM green.
+ * ------------------------------------------------------------------ */
+:root {
+  --glass: rgba(255, 255, 255, 0.6);
+  --glass-strong: rgba(255, 255, 255, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-blur: blur(22px) saturate(175%);
+}
+body {
+  background:
+    radial-gradient(42vw 42vw at 6% 4%, rgba(0, 166, 81, 0.2), transparent 70%),
+    radial-gradient(38vw 38vw at 96% 10%, rgba(64, 156, 255, 0.18), transparent 70%),
+    radial-gradient(46vw 40vw at 70% 100%, rgba(0, 196, 140, 0.16), transparent 70%),
+    radial-gradient(30vw 30vw at 20% 92%, rgba(120, 200, 255, 0.14), transparent 70%),
+    linear-gradient(160deg, #f7f9fb 0%, #eef3f6 55%, #f4f7f5 100%);
+  background-attachment: fixed;
+}
+.card,
+.top {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    0 10px 30px rgba(16, 40, 60, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+.top {
+  background: var(--glass-strong);
+}
+.seg {
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 2px rgba(16, 40, 60, 0.06);
+}
+.seg button.on {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 10px rgba(16, 40, 60, 0.1), inset 0 1px 0 #fff;
+}
+/* Green glass category bar. */
+.tabs.seg {
+  background: linear-gradient(180deg, rgba(0, 182, 90, 0.86) 0%, rgba(0, 150, 73, 0.86) 100%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 10px 26px rgba(0, 140, 70, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.tabs.seg button.on {
+  background: rgba(255, 255, 255, 0.95);
+}
+/* Glass buttons. */
+button {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(16, 40, 60, 0.06), inset 0 1px 0 #fff;
+}
+button:hover {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(0, 166, 81, 0.5);
+}
+button.primary {
+  background: linear-gradient(180deg, rgba(0, 190, 94, 0.95) 0%, rgba(0, 156, 76, 0.95) 100%);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 8px 20px rgba(0, 166, 81, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+button.primary:hover {
+  background: linear-gradient(180deg, rgba(0, 200, 98, 1) 0%, rgba(0, 166, 81, 1) 100%);
+}
+button.ghost,
+.seg button,
+.field .input button,
+.library .open {
+  box-shadow: none;
+}
+button.ghost {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+select {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 4px rgba(16, 40, 60, 0.05);
+}
+.hotline {
+  background: rgba(0, 166, 81, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+/* Inputs stay near-white so numbers read crisply. */
+.field .input,
+.picker-button {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(200, 205, 212, 0.9);
+}
+.field .input button {
+  background: rgba(245, 245, 247, 0.7);
+}
+.picker-list {
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+}
+.result,
+.boq-item,
+.hard-dims {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.result div {
+  border-bottom-color: rgba(16, 40, 60, 0.08);
+}
+.viewer-bar,
+.hint {
+  border-color: rgba(16, 40, 60, 0.07);
+}
+.view svg {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+/* Footer: dark smoked glass. */
+.site-foot {
+  background: rgba(60, 62, 66, 0.88);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .top, .picker-list { background: rgba(255, 255, 255, 0.94); }
+}
+:root {
+  --glass: rgba(255, 255, 255, 0.5);
+  --glass-strong: rgba(255, 255, 255, 0.66);
+}
+body {
+  background:
+    radial-gradient(46vw 46vw at 4% 2%, rgba(0, 166, 81, 0.34), transparent 70%),
+    radial-gradient(42vw 42vw at 98% 6%, rgba(56, 150, 255, 0.3), transparent 70%),
+    radial-gradient(50vw 44vw at 62% 104%, rgba(0, 200, 140, 0.26), transparent 70%),
+    radial-gradient(34vw 34vw at 18% 96%, rgba(110, 190, 255, 0.24), transparent 70%),
+    radial-gradient(28vw 28vw at 50% 40%, rgba(170, 230, 200, 0.22), transparent 70%),
+    linear-gradient(160deg, #f3f7f9 0%, #e9f0f4 55%, #eff5f1 100%);
+  background-attachment: fixed;
+}
+.layout {
+  gap: 14px;
+  padding: 14px;
+}
+.brand {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.brand > div {
+  min-width: 0;
+}
+.brand strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prefs {
+  flex: none;
+}
+@media (max-width: 420px) {
+  .top {
+    gap: 8px;
+    padding: 6px 6px 6px 10px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .brand strong {
+    font-size: 16px;
+  }
+  .prefs {
+    gap: 5px;
+  }
+  .prefs select {
+    padding: 6px 4px 6px 8px;
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .hotline {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Khối Kết quả: 4 ô (Số lượng, Thêm vào bảng tính, Xuất Excel, Bảng tính) cùng kích thước, lưới 2×2. */
+.boq-actions,
+.exports {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.boq-actions {
+  margin: 10px 0 0;
+}
+.exports {
+  margin-top: 8px !important;
+}
+.panel .boq-actions .quantity-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border: 1px solid rgba(200, 205, 212, 0.9);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.82);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.panel .boq-actions .quantity-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 166, 81, 0.16);
+}
+.panel .boq-actions .quantity-field > span {
+  margin: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.panel .boq-actions .quantity-field .input,
+.panel .boq-actions .quantity-field .input:focus-within {
+  flex: 1;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.panel .boq-actions .quantity-field input {
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.boq-actions .boq-add-btn,
+.exports button,
+.exports button.ghost {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exports button.ghost {
+  border: 1px solid rgba(0, 166, 81, 0.25);
+}
+@media (max-width: 420px) {
+  .boq-actions .boq-add-btn,
+  .exports button,
+  .exports button.ghost {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .panel .boq-actions .quantity-field {
+    padding-left: 12px;
+  }
+}
+
+/* Embedded mode (?embed=1): the host page provides header, footer and hotline. */
+html.embed .top,
+html.embed .site-foot {
+  display: none;
+}
+html.embed body {
+  background-attachment: scroll;
+}
+@media (min-width: 900px) {
+  html.embed .layout {
+    padding-top: 12px;
+  }
+}
+@media (max-width: 899px) {
+  /* Inside an auto-height iframe the viewport grows with the content, so vh units would feed back. */
+  html.embed .viewer {
+    position: relative;
+    top: auto;
+    height: 380px;
+  }
+}
+
+/* Medium frames (900–1279px, e.g. the app inside a blog post column): two columns, parameters
+ * beside the 3D view; the 2D projections move into their own tab instead of a third column. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .layout {
+    grid-template-columns: minmax(320px, 40%) minmax(0, 1fr);
+    grid-template-areas: 'tabs viewer' 'panel viewer';
+  }
+  .tabs .tab-views {
+    display: block;
+  }
+  .views {
+    display: none;
+  }
+  .layout[data-tab='views'] .panel {
+    display: none;
+  }
+  .layout[data-tab='views'] .views {
+    grid-area: panel;
+    display: grid;
+    align-content: start;
+    overflow: auto;
+  }
+  .layout[data-tab='views'] .tabs .tab-params {
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+  .view svg {
+    max-height: 260px;
+  }
+}
+
+/* Full-screen toggle in the 3D toolbar. */
+.fullscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fullscreen-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 520px) {
+  .fullscreen-btn span {
+    display: none;
+  }
+  .fullscreen-btn {
+    padding: 6px 9px;
+  }
+}
+/* In full screen the app owns the whole screen: drop embed-only sizing. */
+:fullscreen body {
+  overflow: auto;
+}
+
+/* Thanh tab chính: ô trắng như các ô "Quy trình triển khai" trên siscom.vn; rê chuột hiện quầng
+ * sáng xanh mờ đi theo con trỏ (--mx/--my do App cập nhật) và bóng xanh nhẹ. */
+.tabs.seg {
+  position: relative;
+  overflow: hidden;
+  padding: 6px;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid rgba(0, 166, 81, 0.08);
+  border-radius: 16px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.tabs.seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(190px circle at var(--mx, 16%) var(--my, 10%), rgba(0, 166, 82, 0.42), rgba(95, 208, 160, 0.26) 45%, transparent 72%);
+  filter: blur(16px);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.tabs.seg > * {
+  position: relative;
+  z-index: 1;
+}
+.tabs.seg:hover {
+  box-shadow: 0 10px 30px rgba(0, 166, 82, 0.1);
+}
+.tabs.seg:hover::after {
+  opacity: 1;
+}
+.tabs.seg button,
+.tabs.seg:hover button {
+  min-height: 40px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: none;
+  transition: color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+.tabs.seg button:hover,
+.tabs.seg:hover button:hover {
+  background: transparent;
+  color: var(--accent-deep);
+  transform: translateY(-2px);
+}
+.tabs.seg button.on,
+.tabs.seg:hover button.on,
+.layout[data-tab='views'] .tabs .tab-params {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  box-shadow: none;
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .layout[data-tab='views'] .tabs .tab-params {
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabs.seg,
+  .tabs.seg::after,
+  .tabs.seg button {
+    transition: none;
   }
 }
