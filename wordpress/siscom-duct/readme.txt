@@ -2,7 +2,7 @@
 Contributors: siscom
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 
 Nhúng phần mềm thiết kế phụ kiện ống gió 3D SISCOM Duct vào trang WordPress.
 

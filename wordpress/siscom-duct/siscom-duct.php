@@ -3,7 +3,7 @@
  * Plugin Name:       SISCOM Duct – Thiết kế phụ kiện ống gió
  * Plugin URI:        https://siscom.vn/
  * Description:       Nhúng phần mềm thiết kế phụ kiện ống gió 3D SISCOM Duct vào trang bằng shortcode [siscom_duct]. Tính diện tích tôn, khối lượng, mặt bích, xuất bản vẽ DXF và bảng khối lượng Excel.
- * Version:           1.0.1
+ * Version:           1.0.2
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            SISCOM
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SISCOM_DUCT_VERSION', '1.0.1' );
+define( 'SISCOM_DUCT_VERSION', '1.0.2' );
 
 /**
  * Address of the bundled app (static HTML + JS + CSS in /app).
