@@ -1332,3 +1332,11 @@ html.embed body {
     padding-top: 12px;
   }
 }
+@media (max-width: 999px) {
+  /* Inside an auto-height iframe the viewport grows with the content, so vh units would feed back. */
+  html.embed .viewer {
+    position: relative;
+    top: auto;
+    height: 380px;
+  }
+}
