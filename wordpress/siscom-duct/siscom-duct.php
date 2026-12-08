@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       SISCOM Duct – Thiết kế phụ kiện ống gió
+ * Plugin Name:       SISCOM Duct Size
  * Plugin URI:        https://siscom.vn/
- * Description:       Nhúng phần mềm thiết kế phụ kiện ống gió 3D SISCOM Duct vào trang bằng shortcode [siscom_duct]. Tính diện tích tôn, khối lượng, mặt bích, xuất bản vẽ DXF và bảng khối lượng Excel.
- * Version:           1.0.2
+ * Description:       Nhúng phần mềm SISCOM Duct Size (tính diện tích, khối lượng và thiết kế phụ kiện ống gió 3D) vào trang bằng shortcode [siscom_duct]. Tính diện tích tôn, khối lượng, mặt bích, xuất bản vẽ DXF và bảng khối lượng Excel.
+ * Version:           1.0.3
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            SISCOM
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SISCOM_DUCT_VERSION', '1.0.2' );
+define( 'SISCOM_DUCT_VERSION', '1.0.3' );
 
 /**
  * Address of the bundled app (static HTML + JS + CSS in /app).
@@ -91,7 +91,7 @@ function siscom_duct_shortcode( $atts ) {
 			id="<?php echo esc_attr( $id ); ?>"
 			class="siscom-duct-frame"
 			src="<?php echo esc_url( siscom_duct_app_url( true ) ); ?>"
-			title="<?php echo esc_attr__( 'SISCOM Duct – Thiết kế phụ kiện ống gió 3D', 'siscom-duct' ); ?>"
+			title="<?php echo esc_attr__( 'SISCOM Duct Size – Tính diện tích và thiết kế phụ kiện ống gió 3D', 'siscom-duct' ); ?>"
 			data-height="<?php echo esc_attr( $height ); ?>"
 			style="display:block;width:100%;height:<?php echo esc_attr( $height ); ?>;min-height:<?php echo esc_attr( $min_height ); ?>;border:0;border-radius:18px;overflow:hidden;background:#eef3f6;box-shadow:0 10px 30px rgba(16,40,60,.08);"
 			allow="fullscreen; clipboard-write"
@@ -111,6 +111,7 @@ function siscom_duct_shortcode( $atts ) {
 	return ob_get_clean();
 }
 add_shortcode( 'siscom_duct', 'siscom_duct_shortcode' );
+add_shortcode( 'siscom_duct_size', 'siscom_duct_shortcode' );
 
 /**
  * Link to the full-screen app from the Plugins screen.
